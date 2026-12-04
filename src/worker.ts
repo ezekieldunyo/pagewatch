@@ -4,7 +4,10 @@
  * (fetches pages through Context.dev).
  * Real API calls: every job uses credits (about 1 per page).
  */
+import { createDeliveryWorker } from './alerts/deliver.js';
+import { destinationUrlSafety } from './alerts/destinations.js';
 import { createDeliverQueue, startSweeper } from './alerts/outbox.js';
+import { WebhookChannel } from './alerts/webhook.js';
 import { loadConfig } from './config.js';
 import { ContextDevFetcher } from './contextdev/client.js';
 import { CreditLedger } from './credits.js';
@@ -51,6 +54,20 @@ console.info(
     `daily budget ${config.DAILY_CREDIT_BUDGET} credits)`,
 );
 
+// Alerts: sends outbox rows (webhooks for now).
+if (config.DEV_ALLOW_PRIVATE_DESTINATIONS) {
+  console.warn(
+    'worker: DEV_ALLOW_PRIVATE_DESTINATIONS is on: alerts may go to localhost and private ' +
+      'addresses. Never use this in production.',
+  );
+}
+const urlSafety = destinationUrlSafety(config.DEV_ALLOW_PRIVATE_DESTINATIONS);
+const deliveryWorker = createDeliveryWorker(
+  { db, publicUrl: config.PUBLIC_URL, channels: { webhook: new WebhookChannel({ urlSafety }) } },
+  { connection, concurrency: config.DELIVERY_CONCURRENCY },
+);
+deliveryWorker.on('error', (err) => console.error('delivery worker error:', err));
+
 // Safe to run in every worker process: a Postgres advisory lock lets only one
 // scheduler tick run at a time.
 const stopScheduler = startScheduler({ db, queue, credits });
@@ -66,6 +83,7 @@ async function shutdown(signal: string) {
   stopSweeper();
   // close() stops taking new jobs and waits for the active ones to finish.
   await worker.close();
+  await deliveryWorker.close();
   await queue.close();
   await deliverQueue.close();
   await sharedRegexRunner().close();

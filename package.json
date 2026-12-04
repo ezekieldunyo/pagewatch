@@ -22,7 +22,8 @@
     "db:migrate": "tsx src/db/migrate.ts",
     "record-fixture": "tsx src/scripts/record-fixture.ts",
     "fetch-once": "tsx src/scripts/fetch-once.ts",
-    "rehash-snapshots": "tsx src/scripts/rehash-snapshots.ts"
+    "rehash-snapshots": "tsx src/scripts/rehash-snapshots.ts",
+    "webhook-receiver": "tsx scripts/webhook-receiver.ts"
   },
   "dependencies": {
     "bullmq": "^6.7.11",
