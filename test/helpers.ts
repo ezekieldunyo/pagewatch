@@ -7,6 +7,8 @@ export function createTestDb() {
   return {
     ...handle,
     reset: () =>
-      handle.db.execute(sql`truncate table changes, snapshots, watch_noise, watches cascade`),
+      handle.db.execute(
+        sql`truncate table deliveries, destinations, changes, snapshots, watch_noise, watches cascade`,
+      ),
   };
 }

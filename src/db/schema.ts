@@ -9,6 +9,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
   uuid,
 } from 'drizzle-orm/pg-core';
 
@@ -91,9 +92,62 @@ export const watchNoise = pgTable(
   (t) => [primaryKey({ columns: [t.watchId, t.blockKey] })],
 );
 
+export const destinationType = pgEnum('destination_type', ['webhook', 'slack', 'email']);
+export const deliveryStatus = pgEnum('delivery_status', ['pending', 'delivered', 'failed']);
+
+/** Where alerts go. `watch_id` null means "every watch". */
+export const destinations = pgTable(
+  'destinations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    watchId: uuid('watch_id').references(() => watches.id, { onDelete: 'cascade' }),
+    type: destinationType('type').notNull(),
+    /** Per type: `{ url }` for webhook and slack, `{ to }` for email. See src/alerts/destinations.ts. */
+    config: jsonb('config').notNull(),
+    /** HMAC key for webhook signatures, generated server-side. Null for slack and email. */
+    secret: text('secret'),
+    active: boolean('active').notNull().default(true),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('destinations_watch_idx').on(t.watchId)],
+);
+
+/**
+ * The alert outbox: one row per (change, destination), written in the same
+ * transaction as the change. A row is the source of truth for whether an
+ * alert went out; the queue only decides when to try.
+ */
+export const deliveries = pgTable(
+  'deliveries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    changeId: uuid('change_id')
+      .notNull()
+      .references(() => changes.id, { onDelete: 'cascade' }),
+    destinationId: uuid('destination_id')
+      .notNull()
+      .references(() => destinations.id, { onDelete: 'cascade' }),
+    status: deliveryStatus('status').notNull().default('pending'),
+    attempts: integer('attempts').notNull().default(0),
+    lastError: text('last_error'),
+    lastAttemptAt: timestamp('last_attempt_at', { withTimezone: true }),
+    /** When the next retry is due. The sweeper re-queues rows well past it. */
+    nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }),
+    deliveredAt: timestamp('delivered_at', { withTimezone: true }),
+    responseStatus: integer('response_status'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique('deliveries_change_destination_uniq').on(t.changeId, t.destinationId),
+    index('deliveries_status_idx').on(t.status, t.nextAttemptAt),
+  ],
+);
+
 export type Watch = typeof watches.$inferSelect;
 export type NewWatch = typeof watches.$inferInsert;
 export type Snapshot = typeof snapshots.$inferSelect;
 export type NewSnapshot = typeof snapshots.$inferInsert;
 export type Change = typeof changes.$inferSelect;
 export type WatchNoise = typeof watchNoise.$inferSelect;
+export type Destination = typeof destinations.$inferSelect;
+export type Delivery = typeof deliveries.$inferSelect;
