@@ -1,0 +1,288 @@
+{
+    "url": "https://docs.context.dev/quickstart",
+    "source": "recorded",
+    "response": {
+        "url": "https://docs.context.dev/quickstart",
+        "html": {
+            "data": null,
+            "success": null,
+            "requested": false
+        },
+        "json": {
+            "data": null,
+            "success": null,
+            "requested": false
+        },
+        "bytes": {
+            "data": null,
+            "success": null,
+            "requested": false
+        },
+        "images": {
+            "data": null,
+            "success": null,
+            "requested": false
+        },
+        "parsed": {
+            "data": null,
+            "type": "custom",
+            "success": null,
+            "requested": false
+        },
+        "product": {
+            "data": null,
+            "success": null,
+            "requested": false
+        },
+        "profile": null,
+        "markdown": {
+            "data": "Quickstart\n\n# Quickstart\n\nCopy pageCopy page\n\nTry Web Search and Web Scrape without a key, then get an API key, install an SDK, scrape your first page, and check the response.\n\nCopy pageCopy page\n\nMake your first Context.dev request with cURL or an official SDK, then check the result. To have a coding agent do the setup, use the [Agent quickstart](https://docs.context.dev/agent-quickstart).\n\n## First request, no key needed\n\nWeb Search and Web Scrape work without an API key, so you can try Context.dev before you sign up. Send this request with no `Authorization` header:\n\ncURL\n\n```\ncurl -X POST https://api.context.dev/v1/web/scrape \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"url\": \"https://example.com\", \"formats\": {\"markdown\": true}}'\n```\n\nKeyless requests are rate limited, never billed, and cover basic options only. [Try without a key](https://docs.context.dev/keyless) lists what works. The SDKs, every other API, and production use need an API key, so continue below.\n\n## 1\\. Get an API key\n\n[Create an account](https://context.dev/signup), then copy a secret key from the [API keys](https://context.dev/dashboard/api-keys) page. Set it in the shell where you’ll run the example:\n\n```\nexport CONTEXT_DEV_API_KEY=\"ctxt_secret_...\"\n```\n\nKeep the key on your server. Don’t commit it or put it in browser code. [API keys](https://docs.context.dev/account/api-keys) covers permissions and rotation.\n\n## 2\\. Choose your client\n\ncURL needs no installation. For an SDK, run the matching command; [SDKs](https://docs.context.dev/sdks) lists runtime requirements and shared defaults. These commands work on macOS, Linux, or WSL.\n\n**TypeScript**\n\n```\nnpm install context.dev\nnpm install --save-dev tsx\n```\n\n**Python**\n\n```\npython3 -m venv .venv\nsource .venv/bin/activate\npython -m pip install context.dev\n```\n\n**Ruby**\n\n```\ngem install context.dev\n```\n\n**Go**\n\n```\ngo mod init example.com/context-quickstart\ngo get github.com/context-dot-dev/context-go-sdk/v2\n```\n\n**PHP**\n\n```\ncomposer require \"context-dev/context-dev-php:^2.37\" guzzlehttp/guzzle\n```\n\n**cURL**\n\n```\ncurl --version\n```\n\nSkip `go mod init` if your project already has a `go.mod`. Save the SDK example in a file and run it with the matching command:\n\n| Client | File | Run |\n| --- | --- | --- |\n| cURL | No file needed | Paste the command into your terminal. |\n| TypeScript | `example.mts` | `npx tsx example.mts` |\n| Python | `example.py` | `python example.py` |\n| Ruby | `example.rb` | `ruby example.rb` |\n| Go | `main.go` | `go run main.go` |\n| PHP | `example.php`, beside `vendor` | `php example.php` |\n\n## 3\\. Make a request\n\nThis request fetches `example.com` and returns its main content as Markdown. `formats` chooses the outputs, and one request can combine several.\n\n**TypeScript**\n\n```\nimport ContextDev from \"context.dev\";\n\nconst client = new ContextDev({ apiKey: process.env.CONTEXT_DEV_API_KEY });\n\nconst page = await client.web.scrape({\n  url: \"https://example.com\",\n  formats: { markdown: true },\n  sharedParams: { mainContentOnly: true },\n});\n\nconsole.log(page.markdown.data);\n```\n\n**Python**\n\n```\nimport os\nfrom context.dev import ContextDev\n\nclient = ContextDev(api_key=os.environ[\"CONTEXT_DEV_API_KEY\"])\n\npage = client.web.scrape(\n    url=\"https://example.com\",\n    formats={\"markdown\": True},\n    shared_params={\"main_content_only\": True},\n)\n\nprint(page.markdown.data)\n```\n\n**Ruby**\n\n```\nrequire \"cgi/core\"\nrequire \"context_dev\"\n\nclient = ContextDev::Client.new(api_key: ENV.fetch(\"CONTEXT_DEV_API_KEY\"))\n\npage = client.web.scrape(\n  url: \"https://example.com\",\n  formats: {markdown: true},\n  shared_params: {main_content_only: true},\n)\n\nputs page.markdown.data\n```\n\n**Go**\n\n```\npackage main\n\nimport (\n    \"context\"\n    \"fmt\"\n    \"os\"\n\n    contextdev \"github.com/context-dot-dev/context-go-sdk/v2\"\n    \"github.com/context-dot-dev/context-go-sdk/v2/option\"\n)\n\nfunc main() {\n    client := contextdev.NewClient(option.WithAPIKey(os.Getenv(\"CONTEXT_DEV_API_KEY\")))\n\n    page, err := client.Web.Scrape(context.Background(), contextdev.WebScrapeParams{\n        URL:          \"https://example.com\",\n        Formats:      contextdev.WebScrapeParamsFormats{Markdown: contextdev.Bool(true)},\n        SharedParams: contextdev.WebScrapeParamsSharedParams{MainContentOnly: contextdev.Bool(true)},\n    })\n    if err != nil {\n        panic(err)\n    }\n\n    fmt.Println(page.Markdown.Data)\n}\n```\n\n**PHP**\n\n```\n<?php\n\nrequire __DIR__.'/vendor/autoload.php';\n\nuse ContextDev\\Client;\n\n$client = new Client(apiKey: getenv('CONTEXT_DEV_API_KEY'));\n\n$page = $client->web->scrape(\n    formats: ['markdown' => true],\n    url: 'https://example.com',\n    sharedParams: ['mainContentOnly' => true],\n);\n\necho $page->markdown->data, PHP_EOL;\n```\n\n**cURL**\n\n```\ncurl https://api.context.dev/v1/web/scrape \\\n  --request POST \\\n  --header \"Authorization: Bearer $CONTEXT_DEV_API_KEY\" \\\n  --header \"Content-Type: application/json\" \\\n  --data '{\n    \"url\": \"https://example.com\",\n    \"formats\": { \"markdown\": true },\n    \"sharedParams\": { \"mainContentOnly\": true }\n  }'\n```\n\n## 4\\. Check the result\n\nThe SDK examples print the page’s Markdown, which starts with `# Example Domain`. cURL prints the whole JSON response. It always contains all nine outputs, and each one has `requested`, `success`, and `data`:\n\nResponse (trimmed)\n\n```\n{\n  \"url\": \"https://example.com\",\n  \"markdown\": {\n    \"requested\": true,\n    \"success\": true,\n    \"data\": \"# Example Domain\\n\\nThis domain is for use in documentation examples without needing permission.\"\n  },\n  \"html\": { \"requested\": false, \"success\": null, \"data\": null },\n  \"metadata\": { \"title\": \"Example Domain\" },\n  \"cache_metadata\": { \"status\": \"miss\", \"age_ms\": 0 },\n  \"request_id\": \"3f1c2a6e-8b4d-4c1e-9f0a-2d7b5e6c8a91\"\n}\n```\n\nA `200` response can still contain a failed output, so check `success` before you read `data`. A failed output has `success: false`, `data: null`, and an `error_code` and `message` that explain the failure; the other outputs are unaffected. Outputs you didn’t request have `success: null`. Cached outputs can be up to three days old by default. Set `maxAgeMs: 0` to fetch a fresh copy; [Freshness and caching](https://docs.context.dev/scrape/freshness-and-caching) has the details.\n\n## Try another API\n\nWith an API key, every endpoint uses the same `Authorization` header. Send one of these, then follow its guide for options:\n\n| API | Send | Guide |\n| --- | --- | --- |\n| Scrape, other formats | Add `html`, `screenshot`, `images`, `bytes`, `parse`, `highlights`, `json`, or `product` to `formats` | [Scrape](https://docs.context.dev/scrape/overview) |\n| Map URLs | `GET /web/urls` with `domain=stripe.com` | [Map URLs](https://docs.context.dev/map/overview) |\n| Crawl | `POST /web/crawl` with `url` and `maxPages` | [Crawl](https://docs.context.dev/crawl/overview) |\n| Search | `POST /web/search` with `query` | [Search](https://docs.context.dev/search/overview) |\n| Answers | `POST /web/answers` with `task` and an example object in `json_format` | [Answers](https://docs.context.dev/answers/overview) |\n| Parse | `POST /parse` with the file’s bytes as the body | [Parse](https://docs.context.dev/parse/overview) |\n| Brand | `POST /brand/retrieve` with `\"type\": \"by_domain\"` and `domain` | [Brand](https://docs.context.dev/brand/overview) |\n| Styleguide | `GET /web/styleguide` with `domain=stripe.com` | [Styleguide](https://docs.context.dev/brand/styleguide) |\n| People Search | `POST /people/search` with a `query` describing the people, or `\"type\": \"explicit\"` with exact filters | [People Search](https://docs.context.dev/people/search) |\n| People Enrich (beta) | `POST /people/enrich` with a person’s `email` | [People Enrich](https://docs.context.dev/people/enrich) |\n| Company Search | `POST /company/search` with a `query` describing the companies | [Company Search](https://docs.context.dev/companies/search) |\n| News | `POST /news/search` with `searchBy` naming a company | [News](https://docs.context.dev/news/overview) |\n| Batches | `POST /batch/submit` with `input` listing URLs | [Batches](https://docs.context.dev/batches/overview) |\n| Monitors | `POST /monitors` with `name` and `target` | [Monitors](https://docs.context.dev/monitors/overview) |\n\n## If the request fails\n\n| Status | What to do |\n| --- | --- |\n| `402` | `USAGE_EXCEEDED`: inspect free usage and [billing information](https://docs.context.dev/account/billing); wait for sufficient credits before retrying. |\n| `401` | Read `error_code`. `NOT_FOUND` means the key is missing or wrong in this process, and `DISABLED` means the key was turned off. A request sent without a key was refused for the reason in `message`; send an API key instead. |\n| `400` | Read `message` and `error_code`, fix the request, and don’t retry it unchanged. |\n| `408` | The request reached its `timeoutOpts` deadline. See [Timeouts](https://docs.context.dev/optimization/timeouts). |\n| `429` | Your organization hit its concurrency limit or the Free plan’s 10 requests per minute, or this API key hit its per-minute limit on older plans. Wait for the `Retry-After` window, then retry. A request sent without a key reached the keyless limit; send an API key instead. |\n\n[Troubleshooting](https://docs.context.dev/optimization/troubleshooting) covers other statuses and error codes.\n\n## Next steps\n\n## Scrape\n\nCombine formats, filter page content, and handle dynamic pages.\n\n## Brand\n\nLook up company logos, colors, and profile details.\n\n## Production checklist\n\nPlan timeouts, retries, and key permissions before launch.\n\n## API reference\n\nCheck every parameter and response field.\n\nWas this page helpful?\n\nYesNo",
+            "success": true,
+            "requested": true
+        },
+        "metadata": {
+            "image": "https://branddev.mintlify.site/_mintlify/api/og/v2?division=Quickstart&title=Quickstart&description=Try+Web+Search+and+Web+Scrape+without+a+key%2C+then+get+an+API+key%2C+install+an+SDK%2C+scrape+your+first+page%2C+and+check+the+response.&theme=fba95da8b6bf2f18a02bc28a&signature=2bf4630cfde6bc20d7aa3a5cb13bec9e8de6b6095c86e17c5a27bf88337bf45d",
+            "title": "Quickstart - Context.dev",
+            "jsonLd": [
+                {
+                    "@graph": [
+                        {
+                            "@id": "https://docs.context.dev/#organization",
+                            "url": "https://docs.context.dev",
+                            "logo": {
+                                "url": "https://mintcdn.com/branddev/4cypEtfRwMBWfh6g/logo/light.svg?fit=max&auto=format&n=4cypEtfRwMBWfh6g&q=85&s=3cc3e8728a8fb93dde6da0868afa1f63",
+                                "@type": "ImageObject"
+                            },
+                            "name": "Context.dev",
+                            "@type": "Organization"
+                        },
+                        {
+                            "@id": "https://docs.context.dev#website",
+                            "url": "https://docs.context.dev",
+                            "name": "Context.dev",
+                            "@type": "WebSite",
+                            "publisher": {
+                                "@id": "https://docs.context.dev/#organization"
+                            }
+                        },
+                        {
+                            "@id": "https://docs.context.dev/quickstart#webpage",
+                            "url": "https://docs.context.dev/quickstart",
+                            "name": "Quickstart",
+                            "@type": "WebPage",
+                            "isPartOf": {
+                                "@id": "https://docs.context.dev#website"
+                            },
+                            "breadcrumb": {
+                                "@id": "https://docs.context.dev/quickstart#breadcrumb"
+                            },
+                            "description": "Try Web Search and Web Scrape without a key, then get an API key, install an SDK, scrape your first page, and check the response.",
+                            "dateModified": "2026-12-03T07:15:50.431Z"
+                        },
+                        {
+                            "@id": "https://docs.context.dev/quickstart#breadcrumb",
+                            "@type": "BreadcrumbList",
+                            "itemListElement": [
+                                {
+                                    "item": "https://docs.context.dev/introduction",
+                                    "name": "Get started",
+                                    "@type": "ListItem",
+                                    "position": 1
+                                },
+                                {
+                                    "item": "https://docs.context.dev/quickstart",
+                                    "name": "Quickstart",
+                                    "@type": "ListItem",
+                                    "position": 2
+                                }
+                            ]
+                        },
+                        {
+                            "@id": "https://docs.context.dev/quickstart#article",
+                            "url": "https://docs.context.dev/quickstart",
+                            "name": "Quickstart",
+                            "@type": [
+                                "Article",
+                                "TechArticle"
+                            ],
+                            "headline": "Quickstart",
+                            "isPartOf": {
+                                "@id": "https://docs.context.dev#website"
+                            },
+                            "publisher": {
+                                "@id": "https://docs.context.dev/#organization"
+                            },
+                            "description": "Try Web Search and Web Scrape without a key, then get an API key, install an SDK, scrape your first page, and check the response.",
+                            "dateModified": "2026-12-03T07:15:50.431Z",
+                            "mainEntityOfPage": {
+                                "@id": "https://docs.context.dev/quickstart#webpage"
+                            }
+                        }
+                    ],
+                    "@context": "https://schema.org"
+                },
+                {
+                    "name": "Context.dev",
+                    "@type": "WebSite",
+                    "@context": "https://schema.org",
+                    "provider": {
+                        "url": "https://mintlify.com",
+                        "name": "Mintlify",
+                        "@type": "Organization"
+                    },
+                    "publisher": {
+                        "name": "Context.dev",
+                        "@type": "Organization"
+                    }
+                }
+            ],
+            "favicon": "https://docs.context.dev/mintlify-assets/_mintlify/favicons/branddev/eHtzC-r-MtjWWTqp/_generated/favicon/android-chrome-192x192.png",
+            "twitter": {
+                "card": "summary_large_image",
+                "image": "https://branddev.mintlify.site/_mintlify/api/og/v2?division=Quickstart&title=Quickstart&description=Try+Web+Search+and+Web+Scrape+without+a+key%2C+then+get+an+API+key%2C+install+an+SDK%2C+scrape+your+first+page%2C+and+check+the+response.&theme=fba95da8b6bf2f18a02bc28a&signature=2bf4630cfde6bc20d7aa3a5cb13bec9e8de6b6095c86e17c5a27bf88337bf45d",
+                "title": "Quickstart - Context.dev",
+                "imageWidth": "1200",
+                "description": "Try Web Search and Web Scrape without a key, then get an API key, install an SDK, scrape your first page, and check the response.",
+                "imageHeight": "630"
+            },
+            "headings": [
+                {
+                    "text": "Documentation Index",
+                    "level": 2
+                },
+                {
+                    "text": "Get started",
+                    "level": 3
+                },
+                {
+                    "text": "Web data",
+                    "level": 3
+                },
+                {
+                    "text": "Entity Enrichment",
+                    "level": 3
+                },
+                {
+                    "text": "Automation",
+                    "level": 3
+                },
+                {
+                    "text": "Account and billing",
+                    "level": 3
+                },
+                {
+                    "text": "Production",
+                    "level": 3
+                },
+                {
+                    "text": "On this page",
+                    "level": 2
+                },
+                {
+                    "text": "Quickstart",
+                    "level": 1
+                },
+                {
+                    "text": "First request, no key needed",
+                    "level": 2
+                },
+                {
+                    "text": "1. Get an API key",
+                    "level": 2
+                },
+                {
+                    "text": "2. Choose your client",
+                    "level": 2
+                },
+                {
+                    "text": "3. Make a request",
+                    "level": 2
+                },
+                {
+                    "text": "4. Check the result",
+                    "level": 2
+                },
+                {
+                    "text": "Try another API",
+                    "level": 2
+                },
+                {
+                    "text": "If the request fails",
+                    "level": 2
+                },
+                {
+                    "text": "Next steps",
+                    "level": 2
+                },
+                {
+                    "text": "Scrape",
+                    "level": 2
+                },
+                {
+                    "text": "Brand",
+                    "level": 2
+                },
+                {
+                    "text": "Production checklist",
+                    "level": 2
+                },
+                {
+                    "text": "API reference",
+                    "level": 2
+                }
+            ],
+            "language": "en",
+            "siteName": "Context.dev",
+            "openGraph": {
+                "url": "https://docs.context.dev/quickstart",
+                "type": "website",
+                "image": "https://branddev.mintlify.site/_mintlify/api/og/v2?division=Quickstart&title=Quickstart&description=Try+Web+Search+and+Web+Scrape+without+a+key%2C+then+get+an+API+key%2C+install+an+SDK%2C+scrape+your+first+page%2C+and+check+the+response.&theme=fba95da8b6bf2f18a02bc28a&signature=2bf4630cfde6bc20d7aa3a5cb13bec9e8de6b6095c86e17c5a27bf88337bf45d",
+                "title": "Quickstart - Context.dev",
+                "siteName": "Context.dev",
+                "imageWidth": "1200",
+                "description": "Try Web Search and Web Scrape without a key, then get an API key, install an SDK, scrape your first page, and check the response.",
+                "imageHeight": "630"
+            },
+            "alternates": [
+                {
+                    "href": "https://docs.context.dev/sitemap.xml",
+                    "type": "application/xml"
+                },
+                {
+                    "href": "https://docs.context.dev/quickstart.md",
+                    "type": "text/markdown"
+                }
+            ],
+            "description": "Try Web Search and Web Scrape without a key, then get an API key, install an SDK, scrape your first page, and check the response.",
+            "canonicalUrl": "https://docs.context.dev/quickstart",
+            "additionalMeta": {
+                "charset": "utf-8",
+                "viewport": "width=device-width, initial-scale=1, viewport-fit=cover",
+                "generator": "Mintlify",
+                "msapplication-config": "/mintlify-assets/_mintlify/favicons/branddev/eHtzC-r-MtjWWTqp/_generated/favicon/browserconfig.xml",
+                "msapplication-tilecolor": "#1d4ed8"
+            }
+        },
+        "highlights": {
+            "data": null,
+            "success": null,
+            "requested": false
+        },
+        "request_id": "51ff05d4-b16e-4f30-9c6d-651a73ce735f",
+        "screenshot": {
+            "data": null,
+            "success": null,
+            "requested": false
+        },
+        "key_metadata": {
+            "credits_consumed": 1,
+            "credits_remaining": 999
+        },
+        "cache_metadata": {
+            "age_ms": 0,
+            "status": "miss"
+        }
+    },
+    "latencyMs": 1481,
+    "recordedAt": "2026-12-04T04:27:59.232Z"
+}
