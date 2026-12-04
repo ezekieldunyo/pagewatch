@@ -5,3 +5,5 @@ pnpm-lock.yaml
 drizzle/meta/
 src/contextdev/fixtures/
 days/
+# Byte-exact test inputs; formatting them would change what they test.
+test/corpus/

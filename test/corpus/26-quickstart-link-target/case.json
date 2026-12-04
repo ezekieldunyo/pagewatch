@@ -1,0 +1,7 @@
+{
+  "changed": true,
+  "diffIncludes": [
+    "context.dev/register"
+  ],
+  "note": "Sign-up link moved"
+}

@@ -1,0 +1,7 @@
+{
+  "changed": true,
+  "diffIncludes": [
+    "SSO"
+  ],
+  "note": "SSO dropped from the Team plan"
+}

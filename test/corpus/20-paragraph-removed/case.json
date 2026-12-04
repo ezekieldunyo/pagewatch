@@ -1,0 +1,7 @@
+{
+  "changed": true,
+  "diffIncludes": [
+    "back off exponentially"
+  ],
+  "note": "Paragraph removed from the article"
+}

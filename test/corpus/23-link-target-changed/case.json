@@ -1,0 +1,7 @@
+{
+  "changed": true,
+  "diffIncludes": [
+    "v2/caching"
+  ],
+  "note": "Main-content link now points at v2 docs"
+}
