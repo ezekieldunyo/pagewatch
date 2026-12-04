@@ -73,13 +73,11 @@ export class ContextDevFetcher implements PageFetcher {
         throw new Timeout(`Context.dev request timed out after ${this.timeoutMs}ms`);
       }
       throw new FetchFailed(
-        `Network error calling Context.dev: ${String(err)}`,
+        `Network error calling Context.dev: ${describeNetworkError(err)}`,
         null,
         undefined,
         undefined,
-        {
-          cause: err,
-        },
+        { cause: err },
       );
     } finally {
       clearTimeout(timer);
@@ -111,6 +109,14 @@ export class ContextDevFetcher implements PageFetcher {
       timeoutOpts: { milliseconds: serverTimeoutMs },
     };
   }
+}
+
+/** undici's "fetch failed" hides the real reason (ECONNRESET, ENOTFOUND, ...) in `cause`. */
+function describeNetworkError(err: unknown): string {
+  const base = String(err);
+  const cause = (err as { cause?: { code?: string; message?: string } } | null)?.cause;
+  if (!cause) return base;
+  return `${base} (${[cause.code, cause.message].filter(Boolean).join(': ')})`;
 }
 
 function isRetryable(err: unknown): boolean {
