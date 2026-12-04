@@ -52,10 +52,10 @@ Needs Node 22+, pnpm (`corepack enable pnpm`) and Docker.
 ```sh
 cp .env.example .env          # then put your Context.dev key in CONTEXTDEV_API_KEY
 pnpm install
-docker compose up -d --wait   # Postgres 16 + Redis 7
+docker compose up -d --wait   # Postgres 16, Redis 7, Mailpit
 pnpm db:migrate
 pnpm dev                      # API on http://localhost:3000
-pnpm worker                   # in a second terminal: scheduler + crawl worker
+pnpm worker                   # in a second terminal: scheduler, crawl + alert workers
 ```
 
 The worker checks every minute for due watches and fetches them through
@@ -113,6 +113,41 @@ in a separate worker thread that is killed after 100 ms. When that happens the
 check still completes without the patterns, and the watch shows a warning in
 `lastError`.
 
+### Alerts
+
+When a meaningful change is detected, every matching destination gets one
+alert: a signed **webhook**, a **Slack** incoming webhook, or an **email**.
+Destinations can cover all watches or one (`watchId`).
+
+```sh
+# Webhook: the response includes the signing secret, shown only this once.
+curl -X POST localhost:3000/destinations -H 'content-type: application/json' \
+  -d '{"type":"webhook","config":{"url":"https://example.com/pagewatch-hook"}}'
+curl -X POST localhost:3000/destinations -H 'content-type: application/json' \
+  -d '{"type":"slack","config":{"url":"https://hooks.slack.com/services/..."}}'
+curl -X POST localhost:3000/destinations -H 'content-type: application/json' \
+  -d '{"type":"email","watchId":"<watchId>","config":{"to":"you@example.com"}}'
+curl -X POST localhost:3000/destinations/<id>/test   # send a test alert now
+curl 'localhost:3000/deliveries?status=failed'
+curl -X POST localhost:3000/deliveries/<id>/retry
+```
+
+Alerts are reliable by design. The change and its pending deliveries are
+saved in one transaction (an outbox), and each delivery is retried for about
+a day. A crash mid-send can cause a re-send, so every webhook carries a
+`Pagewatch-Delivery-Id` to deduplicate on. Webhook URLs pass the same SSRF
+guard as watches, at creation and again on every send. See
+[`docs/webhooks.md`](docs/webhooks.md) for the payload and how to verify
+signatures.
+
+Try it locally (no real mail or public URL needed):
+
+- **Email:** lands in Mailpit at http://localhost:8025 (started by
+  `docker compose up`).
+- **Webhooks:** set `DEV_ALLOW_PRIVATE_DESTINATIONS=true` in `.env` (dev
+  only), create a webhook destination for `http://localhost:4000/hook`, then
+  run `WEBHOOK_SECRET=<secret> pnpm webhook-receiver`.
+
 | Script                                 | What it does                                                                |
 | -------------------------------------- | --------------------------------------------------------------------------- |
 | `pnpm dev` / `pnpm start`              | API server (watch mode / built)                                             |
@@ -123,6 +158,7 @@ check still completes without the patterns, and the watch shows a warning in
 | `pnpm fetch-once <watchId>`            | fetch one watch now and save a snapshot (uses credits)                      |
 | `pnpm record-fixture <url>`            | save a real API response as a test fixture (uses credits)                   |
 | `pnpm rehash-snapshots`                | recompute snapshot hashes after changing normalization rules (no API calls) |
+| `pnpm webhook-receiver`                | local receiver that verifies webhook signatures (needs `WEBHOOK_SECRET`)    |
 
 `pnpm install` also sets up a git pre-commit hook (`.githooks/pre-commit`) that
 runs `pnpm lint` and `pnpm typecheck`. Run `pnpm test` before pushing.

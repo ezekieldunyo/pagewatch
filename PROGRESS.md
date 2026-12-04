@@ -9,28 +9,33 @@ Claude Code appends one section here at the end of each day (see CLAUDE.md).
 | 1   | Project setup, database, Context.dev client | done        |
 | 2   | Queue, scheduler, crawl worker, URL safety  | done        |
 | 3   | Normalization and change detection          | done        |
-| 4   | Alerts: webhooks, Slack, email              | not started |
+| 4   | Alerts: webhooks, Slack, email              | done        |
 | 5   | Dashboard                                   | not started |
 | 6   | Measurements and write-up                   | not started |
 | 7   | Polish, demo, launch                        | not started |
 
 ## Notes for later
 
-- **Day 4 (webhooks):** send every webhook through `safeFetch()` in
-  `src/security/url-safety.ts`. It pins the IP, re-checks redirects, and
-  limits time and size. Add an `ALLOW_PRIVATE_URLS` dev env var (maps to
-  `allowPrivate`) if you need a local test receiver. Never enable it by default.
-- **Day 4+ (optional):** an inbound endpoint for Context.dev monitor webhooks
+- **Later (optional):** an inbound endpoint for Context.dev monitor webhooks
   (`run.completed`), as an alternative trigger to polling. Verify
   `X-Context-Signature` (HMAC-SHA256 of `t.body`, 300s tolerance) on raw
   bytes. Needs a public HTTPS URL. Details in `docs/contextdev-notes.md`.
-- **Day 4 (alerts):** `crawlWatch()` returns `{ snapshot, change }`, and the
-  `changes` row is written in the same transaction as the snapshot. That's
-  the natural place to insert outbox rows. Alert only on `diff.blocks`, never
-  on `diff.suppressed` (churn).
-- **Day 4 (alerts):** a watch can have `lastStatus: 'ok'` with a non-null
-  `lastError`. That means its ignore patterns timed out (a warning, not a
-  failure). Don't page anyone for it.
+  `src/alerts/signing.ts` has the same shape and can be reused.
+- **Day 5 (auth):** the destination and delivery endpoints are unauthenticated,
+  like the rest of the API so far. `POST /destinations/:id/test` makes our
+  server send a request on demand, so it needs auth and a rate limit (SSRF
+  checks already apply). Also, a watch can have `lastStatus: 'ok'` with a
+  non-null `lastError` (ignore patterns timed out). That's a warning, not an
+  alert.
+- **Day 5 (dashboard):** show deliveries per change (status, attempts,
+  `lastError`) and a retry button for failed ones
+  (`POST /deliveries/:id/retry`). Never show a webhook secret after creation. Slack
+  URLs come back redacted from `GET /destinations` on purpose.
+- **Day 7 (polish):** webhook secrets are stored in plaintext. They have to
+  be readable to sign, so encrypting them at rest needs a key from the env
+  (e.g. AES-GCM with `SECRETS_KEY`). Also consider secret rotation (the
+  signature header already allows several signatures) and keyset pagination
+  for `GET /deliveries` (it only has `limit` today).
 - **Day 5 (dashboard):** `PATCH /watches/:id` now covers `active`, interval,
   label and `ignorePatterns`. The diff view can render `words` (jsdiff
   added/removed parts). Render as text only: diff content is untrusted page
@@ -374,5 +379,163 @@ real consecutive snapshots, labelled blind (see Notes for later).
       (`test/changes.test.ts`)
 - [x] A malicious regex like `(a+)+$` can't hang the worker
       (`src/diff/safe-regex.test.ts`, `test/ignore.test.ts`)
+- [x] `pnpm test`, `pnpm lint` and `pnpm typecheck` all pass
+- [x] End-of-day routine from CLAUDE.md done
+
+## Before day 4 (2026-12-04): two false negatives fixed
+
+The day-3 rules missed two kinds of real change. I added corpus cases first
+(`d3d2da6`), then fixed the rules (`be39ac6`).
+
+- **Dates were masked everywhere**, so "Deadline: Dec 5" → "Dec 12" never
+  alerted. Now dates and times are masked only in volatile contexts:
+  - after a label like "last updated/modified", "published", "posted",
+    "generated", "as of" (within 25 characters, same sentence);
+  - on copyright lines;
+  - in the short footer after the page's last `---`.
+
+  Relative times ("3 hours ago"), copyright years and IDs are still masked
+  everywhere. Masking now runs per block, after splitting. This replaces the
+  day-3 "Dates are masked" decision above.
+
+- **Boilerplate rules dropped any block that matched**, including a long
+  article paragraph that mentions "accept all cookies". Block rules now only
+  apply to blocks of 250 characters or less.
+- **Corpus runner bug:** OneDrive turned the five new case folders into
+  reparse points, which `Dirent.isDirectory()` reports as symlinks, so the
+  runner silently read 27 of 32 cases. It now uses `statSync` and requires
+  at least 32 cases.
+
+| Detector (32 cases, 14 real changes) | Precision | Recall |
+| ------------------------------------ | --------- | ------ |
+| Day-3 rules                          | 100%      | 78.6%  |
+| Context-aware dates, short-block BP  | 100%      | 100%   |
+
+The three misses were `28-deadline-date-moved`, `29-event-time-moved` and
+`32-long-paragraph-mentions-cookies`. Same caveat as day 3: this is the dev
+set. The held-out corpus is a day-6 task (Notes for later).
+
+## Day 4 (2026-12-04): alerts (webhooks, Slack, email)
+
+### Built
+
+- **Schema** (migration 0004, additive):
+  - `destinations`: webhook, slack or email, optionally scoped to one watch,
+    with a server-generated `whsec_` secret for webhooks.
+  - `deliveries`: the outbox, unique on `(change_id, destination_id)`, plus
+    `next_attempt_at` and `created_at`.
+- **Outbox** (`src/alerts/outbox.ts`):
+  - `detectAndStoreChange` inserts one pending delivery per matching active
+    destination, in the same transaction as the `changes` row.
+  - After the crawl commits, the crawl worker queues one job per delivery on
+    the `deliver` queue. The job ID is `deliver-<id>`, so a repeat is a no-op.
+  - Every minute, a sweeper re-queues pending deliveries more than 5 minutes
+    overdue.
+- **Delivery** (`src/alerts/deliver.ts`):
+  - Each attempt runs in a transaction that locks the row
+    (`FOR UPDATE SKIP LOCKED`), sends, and records the result.
+  - Retries are scheduled from the row's `attempts`, not BullMQ's: 8 tries
+    (1m, 5m, 30m, 1h, 3h, 6h, 12h, ±20% jitter, about 23 h).
+  - 5xx, 408, 429, network errors and timeouts retry. Other 4xx get one
+    retry. Unsafe URLs fail at once.
+- **Webhooks** (`src/alerts/webhook.ts`, `signing.ts`):
+  - Headers: `Pagewatch-Delivery-Id`, `Pagewatch-Timestamp`, and
+    `Pagewatch-Signature: v1=` HMAC-SHA256 of `timestamp.body`.
+  - Sent through `safeFetch`, so the URL is checked again at send time and
+    the IP is pinned. Redirects are not followed; 10 s timeout; 64 KB cap
+    on the response, which is never stored.
+  - `docs/webhooks.md` covers verification, with a constant-time Node snippet,
+    5-minute tolerance and a test vector.
+  - `scripts/webhook-receiver.ts` verifies and deduplicates.
+- **Slack** (`src/alerts/slack.ts`):
+  - https on `hooks.slack.com` only, checked at create and at send.
+  - Block Kit message with a "View diff" button.
+  - Page text is mrkdwn-escaped, so a page can't inject `<!channel>` or
+    links. A test caught that the fallback `text` field needed this too.
+- **Email** (`src/alerts/email.ts`):
+  - nodemailer over `SMTP_URL`, which defaults to Mailpit, now in
+    docker-compose (SMTP on :1025, UI on :8025).
+  - Page text is HTML-escaped and the subject is kept on one line (no
+    header injection).
+- **API** (`src/api/alerts.ts`):
+  - `POST/GET/DELETE /destinations`. The secret is shown once; Slack URLs
+    are redacted in lists.
+  - `POST /destinations/:id/test`
+  - `GET /deliveries?status=`
+  - `POST /deliveries/:id/retry` (failed deliveries only; anything else
+    gets 409).
+- **Config:** `PUBLIC_URL`, `DELIVERY_CONCURRENCY`, `SMTP_URL`, `EMAIL_FROM`,
+  `DEV_ALLOW_PRIVATE_DESTINATIONS`, all documented in `.env.example`.
+- **Tests:** 348 (was 292): signing vector, tamper and replay; exactly-once
+  (sequential and racing); simulated crash mid-send; retry through a real
+  BullMQ worker; 4xx give-up; max attempts; timeouts; redirect not followed;
+  SSRF at create and at send after a DNS change; Slack and email escaping;
+  API.
+
+### Decisions
+
+- **The database row, not the queue, decides.** BullMQ jobs only say "look at
+  this delivery now". Status, attempts and the next retry time live in
+  Postgres. A lost Redis job, a duplicate job or a re-queued old job can't
+  cause an extra send or reset the retry count, and the sweeper can always
+  rebuild the queue from the table.
+- **Holding a row lock during the HTTP request.** This is simple and gives
+  "at most one send in flight per delivery". The cost is one Postgres
+  connection per in-flight send, for at most 10 s. With
+  `DELIVERY_CONCURRENCY=5` and a pool of 10 that's fine. A claim-column
+  design would scale further if needed.
+- **At-least-once, not exactly-once, on the wire.** If a worker dies after the
+  receiver got the request, the row stays pending and the same delivery is
+  sent again. That's unavoidable without the receiver's help, so every
+  request carries `Pagewatch-Delivery-Id`, and the docs and receiver script
+  deduplicate on it.
+- **Unsafe URL at send time = permanent failure.** If DNS now points at a
+  private address, retrying won't make it safe. DNS _failures_ do retry.
+- **`DEV_ALLOW_PRIVATE_DESTINATIONS`** (default false; both processes log a
+  warning when it's on) lifts address and port checks for destinations only,
+  so the local receiver works. Watches are unaffected.
+- **New dependencies (approved):** `nodemailer` and `@types/nodemailer`.
+  Mailpit is a dev-only container.
+
+### Verification (no Context.dev credits used)
+
+I ran a scripted end-to-end check against the test database. A fake fetcher
+produced a real change, which went through the outbox to the delivery worker
+and on to `scripts/webhook-receiver.ts`:
+
+- **Normal run:** the receiver got exactly one request, with a valid
+  signature. The row ended `delivered`, attempt 1, HTTP 204.
+- **Killed mid-delivery:** I sent SIGKILL to the worker while the receiver was
+  holding the request open. The row stayed `pending` with 0 attempts. A
+  restarted worker picked the job up after BullMQ's stalled-job check (about
+  60 s) and re-sent it. The receiver saw the same Delivery-Id twice, acted on
+  it once ("duplicate, ignored") and the row ended `delivered`. That's exactly
+  one alert processed, and two requests on the wire, as designed.
+- **Email:** sent through `EmailChannel` to Mailpit and read back from
+  Mailpit's API (subject, recipient, body). I checked the channel directly,
+  not through a full crawl → outbox → worker run. The outbox path is the same
+  code the webhook check exercised.
+
+### Known issues
+
+- **Recovery after a hard kill is slow:** about 30–60 s, set by BullMQ's lock
+  duration and stalled-check interval, which are left at their defaults.
+  Fine for alerts.
+- **I couldn't test Slack against real Slack** (it needs a workspace and a real
+  hooks.slack.com URL). The payload and host checks are unit-tested with an
+  injected transport.
+- **Webhook secrets are plaintext in the database** (see Notes for later).
+- **My tooling** hung once on a stray `cat` waiting for stdin. I stopped it
+  and redid the step. No effect on the code.
+
+### Done when
+
+- [x] A detected change leads to exactly one signed webhook (scripted run with
+      `scripts/webhook-receiver.ts`; also `test/deliver.test.ts`)
+- [x] Emails show up in Mailpit
+- [x] Killing the worker mid-delivery and restarting it still delivers
+      exactly once (one processed delivery; the receiver deduplicated the
+      re-send by Delivery-Id)
+- [x] `docs/webhooks.md` explains verification
 - [x] `pnpm test`, `pnpm lint` and `pnpm typecheck` all pass
 - [x] End-of-day routine from CLAUDE.md done
