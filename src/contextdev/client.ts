@@ -1,4 +1,5 @@
-import { AuthError, ContextDevError, FetchFailed, RateLimited, Timeout } from './errors.js';
+import type { ContextDevError } from './errors.js';
+import { AuthError, FetchFailed, RateLimited, Timeout } from './errors.js';
 import { parseScrapeResponse } from './parse.js';
 import { ErrorResponseSchema, type FetchResult, type PageFetcher } from './types.js';
 
