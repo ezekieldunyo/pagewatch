@@ -34,6 +34,12 @@ Claude Code appends one section here at the end of each day (see CLAUDE.md).
   day 2, summary and decision in `docs/contextdev-notes.md`). Worth a
   paragraph in REPORT.md on why Pagewatch polls instead: its own noise rules,
   full snapshots, no public endpoint needed, no 10-monitor cap.
+- **Day 6 (report) and day 7 (outreach), positioning:** present Pagewatch as
+  built on top of Context.dev, not as a competitor to their monitors. Lead
+  with noise filtering (day 3) and alert reliability (day 4: signed webhooks,
+  outbox, retries). Mention "Context.dev monitors as the trigger" as a planned
+  integration. Keep the "why we poll" paragraph above framed as a design
+  trade-off for self-hosting, not as a criticism of monitors.
 - **Day 5 (API):** there's no way to pause/resume a watch (`active`) or
   change its interval yet. The scheduler already honours `active`.
 - **Any day:** `GET /v1/org/usage` returns the credit balance. A
