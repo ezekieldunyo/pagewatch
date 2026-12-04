@@ -1,2 +1,4 @@
 allowBuilds:
   esbuild: true
+  # Optional native speedup for msgpackr (BullMQ); the pure-JS fallback is fine.
+  msgpackr-extract: false

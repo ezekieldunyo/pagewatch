@@ -3,14 +3,11 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Db } from '../db/client.js';
 import { snapshots, watches, type Watch } from '../db/schema.js';
+import { assertSafeUrl, UnsafeUrlError, type UrlSafetyOptions } from '../security/url-safety.js';
 import { parseOrThrow } from './validation.js';
 
-// Day 1 only checks the scheme. The full SSRF guard (src/security/url-safety.ts) lands on day 2.
-// Stored normalized (URL.href) so the same page isn't spelled two ways.
-const HttpUrl = z
-  .url({ protocol: /^https?$/, error: 'must be an http(s) URL' })
-  .max(2048)
-  .transform((u) => new URL(u).href);
+// Shape check only. The SSRF guard (DNS + address ranges) runs in the handler.
+const HttpUrl = z.url({ protocol: /^https?$/, error: 'must be an http(s) URL' }).max(2048);
 
 const CreateWatchBody = z.object({
   url: HttpUrl,
@@ -42,7 +39,11 @@ function toDto(w: Watch & { latestSnapshotAt: Date | null }) {
   };
 }
 
-export function registerWatchRoutes(app: FastifyInstance, db: Db): void {
+export function registerWatchRoutes(
+  app: FastifyInstance,
+  db: Db,
+  urlSafety: UrlSafetyOptions = {},
+): void {
   const selectWatch = () =>
     db
       .select({
@@ -61,9 +62,21 @@ export function registerWatchRoutes(app: FastifyInstance, db: Db): void {
 
   app.post('/watches', async (req, reply) => {
     const body = parseOrThrow(CreateWatchBody, req.body);
+    let url: URL;
+    try {
+      url = await assertSafeUrl(body.url, urlSafety);
+    } catch (err) {
+      if (err instanceof UnsafeUrlError) {
+        return reply
+          .code(400)
+          .send({ error: 'unsafe_url', reason: err.reason, message: err.message });
+      }
+      throw err;
+    }
+    // Stored normalized (URL.href) so the same page isn't spelled two ways.
     const [created] = await db
       .insert(watches)
-      .values({ url: body.url, label: body.label, intervalMinutes: body.intervalMinutes })
+      .values({ url: url.href, label: body.label, intervalMinutes: body.intervalMinutes })
       .returning();
     return reply.code(201).send(toDto({ ...created!, latestSnapshotAt: null }));
   });

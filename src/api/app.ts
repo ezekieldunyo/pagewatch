@@ -1,11 +1,12 @@
 import Fastify, { type FastifyServerOptions } from 'fastify';
 import type { Redis } from 'ioredis';
 import type { Db } from '../db/client.js';
+import type { UrlSafetyOptions } from '../security/url-safety.js';
 import { registerHealthRoute } from './health.js';
 import { ValidationError } from './validation.js';
 import { registerWatchRoutes } from './watches.js';
 
-export type AppDeps = { db: Db; redis: Redis };
+export type AppDeps = { db: Db; redis: Redis; urlSafety?: UrlSafetyOptions };
 
 export function buildApp(deps: AppDeps, opts: FastifyServerOptions = {}) {
   const app = Fastify(opts);
@@ -28,6 +29,6 @@ export function buildApp(deps: AppDeps, opts: FastifyServerOptions = {}) {
   });
 
   registerHealthRoute(app, deps.db, deps.redis);
-  registerWatchRoutes(app, deps.db);
+  registerWatchRoutes(app, deps.db, deps.urlSafety);
   return app;
 }

@@ -8,7 +8,16 @@ import { createTestDb } from './helpers.js';
 
 const testDb = createTestDb();
 const redis = createRedis(TEST_REDIS_URL);
-const app = buildApp({ db: testDb.db, redis });
+// Fake DNS so the SSRF guard never touches the network: *.example.com is public.
+const urlSafety = {
+  resolve: async (host: string) => {
+    if (host === 'example.com' || host.endsWith('.example.com')) {
+      return [{ address: '93.184.215.14', family: 4 }];
+    }
+    throw new Error(`getaddrinfo ENOTFOUND ${host}`);
+  },
+};
+const app = buildApp({ db: testDb.db, redis, urlSafety });
 
 beforeAll(async () => {
   await app.ready();
@@ -60,6 +69,21 @@ describe('POST /watches', () => {
     const res = await createWatch(body);
     expect(res.statusCode).toBe(400);
     expect(res.json().error).toBe('validation_error');
+  });
+
+  it.each([
+    ['cloud metadata', 'http://169.254.169.254/latest/meta-data', 'private_address'],
+    ['localhost', 'http://localhost/admin', 'blocked_hostname'],
+    ['decimal loopback', 'http://2130706433/', 'private_address'],
+    ['credentials', 'https://user:pw@example.com/', 'credentials'],
+    ['odd port', 'https://example.com:6379/', 'bad_port'],
+    ['unresolvable host', 'https://nope.invalid/', 'dns_failure'],
+  ])('rejects an unsafe URL (%s) with 400', async (_name, url, reason) => {
+    const res = await createWatch({ url });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ error: 'unsafe_url', reason });
+    const list = await app.inject({ method: 'GET', url: '/watches' });
+    expect(list.json().watches).toHaveLength(0);
   });
 
   it('rejects malformed JSON with 400', async () => {
