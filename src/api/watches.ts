@@ -12,8 +12,8 @@ const HttpUrl = z.url({ protocol: /^https?$/, error: 'must be an http(s) URL' })
 const CreateWatchBody = z.object({
   url: HttpUrl,
   label: z.string().trim().min(1).max(200).optional(),
-  // Floor of 5 minutes protects the credit budget; ceiling is 30 days.
-  intervalMinutes: z.number().int().min(5).max(43_200).optional(),
+  // Floor of 15 minutes protects the credit budget; ceiling is 30 days.
+  intervalMinutes: z.number().int().min(15).max(43_200).optional(),
 });
 
 const IdParams = z.object({ id: z.uuid() });

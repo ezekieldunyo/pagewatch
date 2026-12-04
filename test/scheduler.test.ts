@@ -55,7 +55,7 @@ describe('schedulerTick', () => {
 
     const result = await schedulerTick({ db, queue, log: quiet }, NOW);
 
-    expect(result).toEqual({ status: 'ok', due: 3, enqueued: 3 });
+    expect(result).toEqual({ status: 'ok', due: 3, enqueued: 3, heldForBudget: 0 });
     expect(await queuedWatchIds()).toEqual([never.id, old.id, onTheDot.id].sort());
     const [row] = await db.select().from(watches).where(eq(watches.id, never.id));
     expect(row!.lastEnqueuedAt).toEqual(NOW);
@@ -65,7 +65,7 @@ describe('schedulerTick', () => {
     await insertWatch();
     await schedulerTick({ db, queue, log: quiet }, NOW);
     const second = await schedulerTick({ db, queue, log: quiet }, new Date(NOW.getTime() + 60_000));
-    expect(second).toEqual({ status: 'ok', due: 0, enqueued: 0 });
+    expect(second).toEqual({ status: 'ok', due: 0, enqueued: 0, heldForBudget: 0 });
     expect(await queue.getJobCounts('waiting')).toEqual({ waiting: 1 });
   });
 

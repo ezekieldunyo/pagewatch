@@ -1,5 +1,6 @@
 import type { Queue } from 'bullmq';
 import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import type { CreditLedger } from './credits.js';
 import type { Db } from './db/client.js';
 import { watches } from './db/schema.js';
 import { enqueueCrawls, type CrawlJobData } from './queue.js';
@@ -12,10 +13,26 @@ const MAX_PER_TICK = 500;
 export type SchedulerDeps = {
   db: Db;
   queue: Queue<CrawlJobData>;
+  /** Daily credit budget. Without one, the scheduler queues every due watch. */
+  credits?: CreditLedger;
   log?: Pick<Console, 'info' | 'warn' | 'error'>;
 };
 
-export type TickResult = { status: 'ok'; due: number; enqueued: number } | { status: 'locked' };
+export type TickResult =
+  | {
+      status: 'ok';
+      due: number;
+      enqueued: number;
+      /** Due watches left for later because the daily credit budget is spent. */
+      heldForBudget: number;
+    }
+  | { status: 'locked' };
+
+/** Jobs that will still spend credits: queued, running, or waiting to retry. */
+async function pendingJobs(queue: Queue<CrawlJobData>): Promise<number> {
+  const counts = await queue.getJobCounts('waiting', 'active', 'delayed', 'prioritized');
+  return Object.values(counts).reduce((a, b) => a + b, 0);
+}
 
 /**
  * One scheduler pass: find due watches and queue a crawl for each.
@@ -29,6 +46,10 @@ export type TickResult = { status: 'ok'; due: number; enqueued: number } | { sta
  * Runs inside a transaction holding a Postgres advisory lock, so two scheduler
  * instances never run a tick at the same time. The job ID (watch + minute) is a
  * second guard against double-enqueue.
+ *
+ * Credit budget: each queued job is assumed to cost 1 credit (a scrape). The
+ * tick queues at most `remaining budget - jobs already pending` watches; the
+ * rest stay due and go out once the budget resets at midnight UTC.
  */
 export async function schedulerTick(deps: SchedulerDeps, now = new Date()): Promise<TickResult> {
   return deps.db.transaction(async (tx) => {
@@ -57,15 +78,34 @@ export async function schedulerTick(deps: SchedulerDeps, now = new Date()): Prom
       .orderBy(asc(sql`coalesce(${watches.lastEnqueuedAt}, 'epoch'::timestamptz)`))
       .limit(MAX_PER_TICK);
 
-    const ids = due.map((w) => w.id);
-    if (ids.length === 0) return { status: 'ok' as const, due: 0, enqueued: 0 };
+    if (due.length === 0) return { status: 'ok' as const, due: 0, enqueued: 0, heldForBudget: 0 };
+
+    let allowance = due.length;
+    if (deps.credits) {
+      const budget = await deps.credits.status();
+      allowance = Math.max(
+        0,
+        Math.min(due.length, budget.remaining - (await pendingJobs(deps.queue))),
+      );
+      if (allowance < due.length) {
+        (deps.log ?? console).warn(
+          `scheduler: daily credit budget reached (${budget.used}/${budget.budget} used on ` +
+            `${budget.date} UTC). Holding ${due.length - allowance} due watch(es) until it resets. ` +
+            'Raise DAILY_CREDIT_BUDGET to crawl more.',
+        );
+      }
+    }
+    const ids = due.slice(0, allowance).map((w) => w.id);
+    const heldForBudget = due.length - ids.length;
+    if (ids.length === 0)
+      return { status: 'ok' as const, due: due.length, enqueued: 0, heldForBudget };
 
     await tx.update(watches).set({ lastEnqueuedAt: now }).where(inArray(watches.id, ids));
     // Queue inside the transaction: if this throws, the timestamps roll back
     // and the next tick tries again. If the commit fails after this, the job
     // IDs stop the retry from double-queuing the same minute.
     const enqueued = await enqueueCrawls(deps.queue, ids, now);
-    return { status: 'ok' as const, due: ids.length, enqueued };
+    return { status: 'ok' as const, due: due.length, enqueued, heldForBudget };
   });
 }
 

@@ -1,5 +1,6 @@
 import { buildApp } from './api/app.js';
 import { loadConfig } from './config.js';
+import { CreditLedger } from './credits.js';
 import { createDb } from './db/client.js';
 import { createRedis } from './redis.js';
 
@@ -8,7 +9,9 @@ const { db, close: closeDb } = createDb(config.DATABASE_URL);
 const redis = createRedis(config.REDIS_URL);
 redis.on('error', (err) => app.log.warn({ err }, 'redis error'));
 
-const app = buildApp({ db, redis }, { logger: true });
+const credits = new CreditLedger(redis, config.DAILY_CREDIT_BUDGET);
+
+const app = buildApp({ db, redis, credits }, { logger: true });
 
 async function shutdown(signal: string) {
   app.log.info(`${signal} received, shutting down`);

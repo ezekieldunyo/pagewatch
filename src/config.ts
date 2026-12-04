@@ -13,6 +13,8 @@ const EnvSchema = z.object({
   CONTEXTDEV_REQUESTS_PER_MINUTE: z.coerce.number().int().min(1).max(10_000).default(10),
   // Politeness: crawl jobs allowed at once against the same hostname.
   PER_HOST_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(1),
+  // Max Context.dev credits the scheduler may spend per UTC day.
+  DAILY_CREDIT_BUDGET: z.coerce.number().int().min(0).default(50),
 });
 
 export type Config = z.infer<typeof EnvSchema>;

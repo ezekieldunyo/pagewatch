@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import type { Redis } from 'ioredis';
 import type { PageFetcher } from '../contextdev/client.js';
 import { AuthError, FetchFailed, RateLimited } from '../contextdev/errors.js';
+import type { CreditLedger } from '../credits.js';
 import type { Db } from '../db/client.js';
 import { watches } from '../db/schema.js';
 import { CRAWL_QUEUE, type CrawlJobData } from '../queue.js';
@@ -25,6 +26,8 @@ export type CrawlWorkerDeps = {
   queue: Queue<CrawlJobData>;
   /** Politeness: caps concurrent jobs per hostname. Optional so unit tests can skip it. */
   hostLimiter?: HostLimiter;
+  /** Records the credits each fetch used, for the daily budget. */
+  credits?: CreditLedger;
   log?: Pick<Console, 'info' | 'warn' | 'error'>;
 };
 
@@ -64,6 +67,8 @@ export function createCrawlProcessor(deps: CrawlWorkerDeps) {
 
     try {
       const snapshot = await crawlWatch(deps.db, deps.fetcher, watchId);
+      // If the API didn't report a cost, assume 1 (the documented scrape price).
+      await deps.credits?.record(snapshot.creditsUsed ?? 1);
       log.info(
         `crawl ${watchId}: snapshot ${snapshot.id}, ${snapshot.latencyMs} ms, ` +
           `credits used: ${snapshot.creditsUsed ?? 'not reported'}`,

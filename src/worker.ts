@@ -6,6 +6,7 @@
  */
 import { loadConfig } from './config.js';
 import { ContextDevFetcher } from './contextdev/client.js';
+import { CreditLedger } from './credits.js';
 import { HostLimiter } from './crawl/host-limit.js';
 import { createCrawlWorker } from './crawl/worker.js';
 import { createDb } from './db/client.js';
@@ -17,6 +18,7 @@ const { db, close: closeDb } = createDb(config.DATABASE_URL);
 const connection = createBullConnection(config.REDIS_URL);
 const queue = createCrawlQueue(connection);
 const fetcher = new ContextDevFetcher({ apiKey: config.CONTEXTDEV_API_KEY });
+const credits = new CreditLedger(connection, config.DAILY_CREDIT_BUDGET);
 
 // Context.dev's concurrency limit is per org, so cap it across every worker
 // process, not just this one. Stored in Redis by BullMQ.
@@ -28,6 +30,7 @@ const worker = createCrawlWorker(
     fetcher,
     queue,
     hostLimiter: new HostLimiter(connection, { perHost: config.PER_HOST_CONCURRENCY }),
+    credits,
   },
   {
     connection,
@@ -40,12 +43,13 @@ console.info(
   `worker: started (concurrency ${worker.concurrency}, ` +
     `global max ${config.CONTEXTDEV_MAX_CONCURRENT}, ` +
     `${config.CONTEXTDEV_REQUESTS_PER_MINUTE} requests/min, ` +
-    `${config.PER_HOST_CONCURRENCY} per host)`,
+    `${config.PER_HOST_CONCURRENCY} per host, ` +
+    `daily budget ${config.DAILY_CREDIT_BUDGET} credits)`,
 );
 
 // Safe to run in every worker process: a Postgres advisory lock lets only one
 // scheduler tick run at a time.
-const stopScheduler = startScheduler({ db, queue });
+const stopScheduler = startScheduler({ db, queue, credits });
 
 let stopping = false;
 async function shutdown(signal: string) {

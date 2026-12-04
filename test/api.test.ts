@@ -64,6 +64,7 @@ describe('POST /watches', () => {
     ['not a url', { url: 'hello' }],
     ['missing url', {}],
     ['interval too small', { url: 'https://example.com', intervalMinutes: 1 }],
+    ['interval under the 15-minute floor', { url: 'https://example.com', intervalMinutes: 14 }],
     ['interval not an integer', { url: 'https://example.com', intervalMinutes: 7.5 }],
   ])('rejects %s with 400', async (_name, body) => {
     const res = await createWatch(body);
