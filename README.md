@@ -44,3 +44,35 @@ the Context.dev API, with Claude Code.
 - Send the founder DM and the job application yourself.
 
 This README gets replaced by the real project README on day 7.
+
+## Running the code (so far)
+
+Needs Node 22+, pnpm (`corepack enable pnpm`) and Docker.
+
+```sh
+cp .env.example .env          # then put your Context.dev key in CONTEXTDEV_API_KEY
+pnpm install
+docker compose up -d --wait   # Postgres 16 + Redis 7
+pnpm db:migrate
+pnpm dev                      # API on http://localhost:3000
+```
+
+```sh
+curl localhost:3000/health
+curl -X POST localhost:3000/watches -H 'content-type: application/json' \
+  -d '{"url":"https://example.com","label":"Example","intervalMinutes":60}'
+curl localhost:3000/watches
+pnpm fetch-once <watchId>     # one real Context.dev call (about 1 credit)
+```
+
+| Script                                 | What it does                                                               |
+| -------------------------------------- | -------------------------------------------------------------------------- |
+| `pnpm dev` / `pnpm start`              | API server (watch mode / built)                                            |
+| `pnpm test`                            | Vitest: unit + integration (needs docker compose; never calls Context.dev) |
+| `pnpm lint` / `pnpm typecheck`         | ESLint + Prettier check / `tsc --noEmit`                                   |
+| `pnpm db:generate` / `pnpm db:migrate` | create / apply Drizzle migrations                                          |
+| `pnpm fetch-once <watchId>`            | fetch one watch now and save a snapshot (uses credits)                     |
+| `pnpm record-fixture <url>`            | save a real API response as a test fixture (uses credits)                  |
+
+Integration tests use a separate `pagewatch_test` database, which is created
+and migrated automatically.
