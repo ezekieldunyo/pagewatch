@@ -80,9 +80,15 @@ pnpm fetch-once <watchId>     # one real Context.dev call (about 1 credit)
 Each new snapshot is compared with the previous one. Before comparing,
 Pagewatch normalizes the Markdown so noise doesn't count as a change:
 whitespace and list/emphasis style, tracking and session parameters in links
-(`utm_*`, `fbclid`, `ref`, `sessionid`, ...), dates, times, "3 hours ago",
-copyright years and random IDs, plus cookie banners, newsletter prompts, ads
-and "Related articles"-style sections. That last list lives in
+(`utm_*`, `fbclid`, `ref`, `sessionid`, ...), "3 hours ago", copyright years
+and random IDs, plus cookie banners, newsletter prompts, ads and "Related
+articles"-style sections. Dates and times are only ignored where they are
+clearly volatile: after a label like "Last updated", "Published" or "Posted",
+on copyright lines, and in the short footer after the page's last `---`. A
+moved deadline or event date in the page body still counts as a change.
+Boilerplate patterns only drop short, standalone blocks (up to 250
+characters), so an article paragraph that happens to mention "accept all
+cookies" is kept. The boilerplate list lives in
 [`config/boilerplate.json`](config/boilerplate.json); add your own patterns
 there. After changing it, run `pnpm rehash-snapshots`.
 

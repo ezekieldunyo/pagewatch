@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   loadBoilerplate,
+  footerStart,
+  MAX_BOILERPLATE_BLOCK_CHARS,
   maskVolatile,
   normalize,
   normalizeWhitespace,
@@ -50,14 +52,22 @@ describe('stripTrackingParams', () => {
 
 describe('maskVolatile', () => {
   it.each([
-    ['ISO datetime', 'at 2026-03-03T12:00:00Z ok', 'at {datetime} ok'],
-    ['ISO date', 'on 2026-03-03.', 'on {date}.'],
-    ['long date', 'Updated March 3, 2026', 'Updated {date}'],
-    ['short month', 'Mar 3rd 2026', '{date}'],
-    ['day first', '3 March 2026', '{date}'],
-    ['slash date', 'due 03/04/2026', 'due {date}'],
-    ['12h time with zone', 'at 12:04 PM UTC', 'at {time}'],
-    ['24h time', 'built 23:59:01', 'built {time}'],
+    [
+      'ISO datetime after "last updated"',
+      'Last updated 2026-03-03T12:00:00Z ok',
+      'Last updated {datetime} ok',
+    ],
+    ['ISO date after "modified on"', 'Page modified on 2026-03-03.', 'Page modified on {date}.'],
+    ['long date after "Last updated:"', 'Last updated: March 3, 2026', 'Last updated: {date}'],
+    ['short month after "Published"', 'Published Mar 3rd 2026', 'Published {date}'],
+    ['day first after "Posted on"', 'Posted on 3 March 2026', 'Posted on {date}'],
+    ['slash date after "as of"', 'Prices as of 03/04/2026', 'Prices as of {date}'],
+    ['time after "Generated at"', 'Generated at 12:04 PM UTC', 'Generated at {time}'],
+    [
+      'date and time after one label',
+      'Last-modified: Dec 3, 2026 at 23:59',
+      'Last-modified: {date} at {time}',
+    ],
     ['relative', 'Posted 3 hours ago by Dana', 'Posted {ago} by Dana'],
     ['relative, word', 'a minute ago', '{ago}'],
     ['just now', 'edited just now', 'edited {ago}'],
@@ -77,8 +87,45 @@ describe('maskVolatile', () => {
     ['short hex-looking words', 'deadbeef cafe'],
     ['long hyphenated slugs', 'https://a.com/how-we-cut-our-crawl-costs-in-half-2026'],
     ['aspect ratios', '16:9 video'],
+    ['a deadline', 'Deadline for early-bird tickets: December 5, 2026.'],
+    ['a month-day date in content', 'Doors open Dec 5 at 6:00 PM'],
+    ['an ISO date in a table row', '| v2.3.0 | 2026-02-20 | Added streaming |'],
+    ['a slash date in content', 'Payment due 03/04/2026'],
+    [
+      'a date after a label in an earlier sentence',
+      'Last updated in May. The sale ends June 1, 2026.',
+    ],
   ])('leaves %s alone', (_name, input) => {
     expect(maskVolatile(input)).toBe(input);
+  });
+
+  it('masks every date and time in a footer block', () => {
+    expect(maskVolatile('Acme Events · Berlin · December 3, 2026', { footer: true })).toBe(
+      'Acme Events · Berlin · {date}',
+    );
+  });
+
+  it('treats copyright lines as footers', () => {
+    expect(maskVolatile('© 2026 Acme. Rendered for you on Dec 3, 14:02')).toBe(
+      '© {year} Acme. Rendered for you on {date}, {time}',
+    );
+    expect(maskVolatile('All rights reserved. Updated 2026-03-01')).toBe(
+      'All rights reserved. Updated {date}',
+    );
+  });
+});
+
+describe('footerStart', () => {
+  const start = (md: string) => footerStart(splitBlocks(md));
+
+  it('is the short tail after the last thematic break', () => {
+    expect(start('# A\n\nbody\n\n---\n\nAcme GmbH · Dec 3, 2026')).toBe(3);
+  });
+
+  it('is absent without a break, with a heading after it, or with a long tail', () => {
+    expect(start('# A\n\nbody\n\nAcme GmbH')).toBe(3);
+    expect(start('# A\n\n---\n\n## Next\n\ntext')).toBe(4);
+    expect(start('# A\n\n---\n\na\n\nb\n\nc\n\nd')).toBe(6);
   });
 });
 
@@ -153,6 +200,15 @@ describe('removeBoilerplate', () => {
   it('does not drop content that only mentions cookies in passing', () => {
     const blocks = splitBlocks('Our cookie recipe uses brown butter.');
     expect(removeBoilerplate(blocks, rules)).toHaveLength(1);
+  });
+
+  it('keeps a long paragraph even when it contains banner wording', () => {
+    const long =
+      'Many European sites show a banner that blocks the page until you click accept all cookies. ' +
+      'A naive crawler stores the banner instead of the article, so we dismiss consent dialogs ' +
+      'before capturing the page and keep a list of the most common banner layouts.';
+    expect(long.length).toBeGreaterThan(MAX_BOILERPLATE_BLOCK_CHARS);
+    expect(removeBoilerplate(splitBlocks(long), rules)).toHaveLength(1);
   });
 });
 
