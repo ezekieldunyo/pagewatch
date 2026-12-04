@@ -35,13 +35,22 @@ Claude Code appends one section here at the end of each day (see CLAUDE.md).
   label and `ignorePatterns`. The diff view can render `words` (jsdiff
   added/removed parts). Render as text only: diff content is untrusted page
   text (XSS).
-- **Day 6 (benchmark):** the corpus score (100/100) is not a held-out result.
-  I wrote both the cases and the rules on the same day. Measure on real
-  consecutive snapshots of real sites, labelled before looking at the output.
-  Watch for over-masking: dates are masked, so a changed event or release
-  date alone is NOT a change; and boilerplate rules drop any block mentioning
-  "accept cookies". `sharedParams.excludeSelectors` (Context.dev side) could
-  remove per-site noise at the source.
+- **Day 6 (benchmark), main result = a held-out corpus:** the `test/corpus`
+  score (32 cases, 100/100) is a development set. I wrote the cases and tuned
+  the rules against them, so it is not evidence the rules generalize. On day
+  6, build a separate held-out corpus from real pages and real snapshots taken
+  over time (several fetches per site, hours or days apart). Label each
+  consecutive pair as "real change" or "noise" before running the detector on
+  it, and do not tune rules against it: if a rule changes after seeing
+  held-out results, that pair moves to the dev set and the held-out numbers
+  are re-reported on what's left. Report held-out precision and recall as the
+  headline numbers in REPORT.md, with the dev-set numbers only as context.
+  Things to watch: dates in content now count as changes (only "last
+  updated"/"published"/footer/copyright dates are masked), so look for
+  volatile dates under labels we don't know; boilerplate rules only drop
+  blocks up to 250 characters, so look for long banners that slip through.
+  `sharedParams.excludeSelectors` (Context.dev side) could remove per-site
+  noise at the source.
 - **Any day (dev setup):** the repo is inside OneDrive. OneDrive locks
   `node_modules` files while syncing (`EBUSY` in lint, once on day 3). Moving
   the project out of OneDrive, or excluding `node_modules`, avoids it.
