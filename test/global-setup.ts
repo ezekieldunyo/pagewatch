@@ -14,6 +14,7 @@ export default async function setup(): Promise<void> {
   } catch (err) {
     throw new Error(
       `Could not reach Postgres at ${url.host}. Is docker compose up? (${String(err)})`,
+      { cause: err },
     );
   } finally {
     await admin.end({ timeout: 5 });
