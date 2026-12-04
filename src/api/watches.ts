@@ -24,7 +24,7 @@ const latestSnapshotAt = sql<Date | null>`(
   select max(s.fetched_at) from snapshots s where s.watch_id = "watches"."id"
 )`.mapWith(snapshots.fetchedAt);
 
-function toDto(w: Watch & { latestSnapshotAt: Date | null }) {
+function toDto(w: Omit<Watch, 'lastEnqueuedAt'> & { latestSnapshotAt: Date | null }) {
   return {
     id: w.id,
     url: w.url,
