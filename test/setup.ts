@@ -1,5 +1,17 @@
-// Test defaults. Integration tests use the docker-compose Postgres and Redis.
+import { TEST_DATABASE_URL, TEST_REDIS_URL } from './env.js';
+
+// Integration tests use the docker-compose Postgres and Redis.
 // CONTEXTDEV_API_KEY is a dummy: tests must never call the real API.
-process.env.DATABASE_URL ??= 'postgres://pagewatch:pagewatch@localhost:5432/pagewatch_test';
-process.env.REDIS_URL ??= 'redis://localhost:6379/1';
+process.env.DATABASE_URL = TEST_DATABASE_URL;
+process.env.REDIS_URL = TEST_REDIS_URL;
 process.env.CONTEXTDEV_API_KEY = 'ctxt_secret_test_dummy';
+
+// Belt and braces: any real network call from a test is a bug.
+const realFetch = globalThis.fetch;
+globalThis.fetch = ((input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+  const url = input instanceof Request ? input.url : String(input);
+  if (url.includes('context.dev')) {
+    throw new Error(`Test tried to call the real Context.dev API: ${url}`);
+  }
+  return realFetch(input, init);
+}) as typeof fetch;

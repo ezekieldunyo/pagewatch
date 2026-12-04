@@ -1,0 +1,33 @@
+import Fastify, { type FastifyServerOptions } from 'fastify';
+import type { Redis } from 'ioredis';
+import type { Db } from '../db/client.js';
+import { registerHealthRoute } from './health.js';
+import { ValidationError } from './validation.js';
+import { registerWatchRoutes } from './watches.js';
+
+export type AppDeps = { db: Db; redis: Redis };
+
+export function buildApp(deps: AppDeps, opts: FastifyServerOptions = {}) {
+  const app = Fastify(opts);
+
+  app.setErrorHandler((err, req, reply) => {
+    if (err instanceof ValidationError) {
+      return reply.code(400).send({
+        error: 'validation_error',
+        message: 'Invalid request',
+        issues: err.issues.map((i) => ({ path: i.path.join('.'), message: i.message })),
+      });
+    }
+    // Fastify's own client errors (e.g. malformed JSON body) carry a 4xx statusCode.
+    const status = (err as { statusCode?: number }).statusCode;
+    if (status && status >= 400 && status < 500) {
+      return reply.code(status).send({ error: 'bad_request', message: (err as Error).message });
+    }
+    req.log.error(err);
+    return reply.code(500).send({ error: 'internal_error', message: 'Internal server error' });
+  });
+
+  registerHealthRoute(app, deps.db, deps.redis);
+  registerWatchRoutes(app, deps.db);
+  return app;
+}
