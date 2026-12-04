@@ -4,6 +4,7 @@ import type { CreditLedger } from '../credits.js';
 import type { Db } from '../db/client.js';
 import type { UrlSafetyOptions } from '../security/url-safety.js';
 import { registerHealthRoute } from './health.js';
+import { registerHistoryRoutes } from './history.js';
 import { ValidationError } from './validation.js';
 import { registerWatchRoutes } from './watches.js';
 
@@ -37,5 +38,6 @@ export function buildApp(deps: AppDeps, opts: FastifyServerOptions = {}) {
 
   registerHealthRoute(app, deps.db, deps.redis, deps.credits);
   registerWatchRoutes(app, deps.db, deps.urlSafety);
+  registerHistoryRoutes(app, deps.db);
   return app;
 }

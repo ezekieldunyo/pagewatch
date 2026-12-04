@@ -45,8 +45,9 @@ function keyBlocks(blocks: Block[]): string[] {
   });
 }
 
+/** Runs of letters or digits: "$29/month" -> ["29", "month"]. */
 function words(text: string): string[] {
-  return text.toLowerCase().match(/[\p{L}\p{N}$€£%.,/-]+/gu) ?? [];
+  return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 }
 
 /** Multiset word overlap, 0..1, relative to the longer block. */
