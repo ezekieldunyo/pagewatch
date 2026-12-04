@@ -3,7 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { FakeFetcher } from '../src/contextdev/fake.js';
 import { RateLimited } from '../src/contextdev/errors.js';
 import type { PageFetcher } from '../src/contextdev/client.js';
-import { contentHash, takeSnapshot, WatchNotFound } from '../src/crawl/snapshot.js';
+import { snapshotHash, takeSnapshot, WatchNotFound } from '../src/crawl/snapshot.js';
 import { snapshots, watches } from '../src/db/schema.js';
 import { createTestDb } from './helpers.js';
 
@@ -29,7 +29,7 @@ describe('takeSnapshot', () => {
 
     expect(fetcher.calls).toEqual(['https://example.com/']);
     expect(snap.contentMarkdown).toMatch(/Example Domain/);
-    expect(snap.contentHash).toBe(contentHash(snap.contentMarkdown));
+    expect(snap.contentHash).toBe(snapshotHash(snap.contentMarkdown));
     expect(snap.contentHash).toMatch(/^[0-9a-f]{64}$/);
     expect(snap.creditsUsed).toBe(1);
     expect(snap.rawResponse).toMatchObject({ request_id: expect.any(String) });

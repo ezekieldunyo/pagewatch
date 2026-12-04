@@ -1,3 +1,5 @@
+import { normalize } from './normalize.js';
+
 /** A word-level piece of a modified block. */
 export type WordPart = { value: string; added?: boolean; removed?: boolean };
 
@@ -13,12 +15,13 @@ export type SnapshotDiff = {
 };
 
 /**
- * Baseline (task 1 of day 3): raw text comparison, no normalization. Replaced
- * by the real block-level detector in task 3. Kept this simple on purpose so
- * the corpus runner shows how much noise raw comparison lets through.
+ * Interim (day 3 task 2): compares normalized text as one block. Replaced by
+ * the block-level detector in task 3.
  */
 export function diffSnapshots(before: string, after: string): SnapshotDiff {
-  if (before === after) return { changed: false, blocks: [], summary: 'No change' };
+  if (normalize(before).text === normalize(after).text) {
+    return { changed: false, blocks: [], summary: 'No change' };
+  }
   return {
     changed: true,
     blocks: [{ kind: 'modified', section: null, before, after, words: [] }],

@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import type { PageFetcher } from '../contextdev/client.js';
 import type { Db } from '../db/client.js';
 import { snapshots, watches, type Snapshot } from '../db/schema.js';
+import { normalize } from '../diff/normalize.js';
 
 export class WatchNotFound extends Error {
   constructor(readonly watchId: string) {
@@ -10,9 +11,14 @@ export class WatchNotFound extends Error {
   }
 }
 
-/** sha256 hex. Day 3 replaces the input with normalized content. */
-export function contentHash(markdown: string): string {
-  return createHash('sha256').update(markdown, 'utf8').digest('hex');
+/** sha256 hex of already-normalized text. */
+export function contentHash(normalizedText: string): string {
+  return createHash('sha256').update(normalizedText, 'utf8').digest('hex');
+}
+
+/** Hash of a snapshot's normalized content: equal hashes mean "no meaningful change". */
+export function snapshotHash(markdown: string): string {
+  return contentHash(normalize(markdown).text);
 }
 
 /**
@@ -31,7 +37,7 @@ export async function crawlWatch(db: Db, fetcher: PageFetcher, watchId: string):
       .values({
         watchId,
         contentMarkdown: result.markdown,
-        contentHash: contentHash(result.markdown),
+        contentHash: snapshotHash(result.markdown),
         rawResponse: result.raw,
         latencyMs: result.latencyMs,
         creditsUsed: result.creditsUsed,

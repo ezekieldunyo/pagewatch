@@ -1,0 +1,23 @@
+{
+  "$comment": "Text Pagewatch ignores when comparing snapshots. Each entry is a case-insensitive JavaScript regex. 'blocks' drops any paragraph, list item or table row that matches. 'sections' drops a whole section when its heading matches (until the next heading of the same or higher level). Edit freely; restart the worker to apply.",
+  "blocks": [
+    "\\bwe use cookies\\b",
+    "\\baccept (all )?cookies\\b",
+    "\\b(reject|decline) (all|non-essential)( cookies)?\\b",
+    "\\b(cookie|privacy) (settings|preferences|consent)\\b",
+    "\\bthis (web)?site uses cookies\\b",
+    "\\b(subscribe|sign up) (to|for) our newsletter\\b",
+    "\\bget (posts|updates|articles) like this in your inbox\\b",
+    "^enter your email\\b",
+    "^(advertisement|sponsored|ad)\\s*[:–-]",
+    "^copy page(copy page)?$",
+    "^was this page helpful\\??"
+  ],
+  "sections": [
+    "^related (articles|posts|content|stories|reading)$",
+    "^you (may|might) also (like|enjoy)$",
+    "^recommended( for you| reading)?$",
+    "^(more from|trending|popular|most read)\\b",
+    "^(sponsored|advertisement|ads)$"
+  ]
+}

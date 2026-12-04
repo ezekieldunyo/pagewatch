@@ -36,7 +36,7 @@ export const snapshots = pgTable(
       .references(() => watches.id, { onDelete: 'cascade' }),
     fetchedAt: timestamp('fetched_at', { withTimezone: true }).notNull().defaultNow(),
     contentMarkdown: text('content_markdown').notNull(),
-    /** sha256 (hex) of the normalized content. Until day 3, the raw markdown. */
+    /** sha256 (hex) of the normalized content (src/diff/normalize.ts). */
     contentHash: text('content_hash').notNull(),
     /** Full Context.dev response, kept for debugging. */
     rawResponse: jsonb('raw_response'),

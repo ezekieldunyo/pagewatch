@@ -21,7 +21,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
     "record-fixture": "tsx src/scripts/record-fixture.ts",
-    "fetch-once": "tsx src/scripts/fetch-once.ts"
+    "fetch-once": "tsx src/scripts/fetch-once.ts",
+    "rehash-snapshots": "tsx src/scripts/rehash-snapshots.ts"
   },
   "dependencies": {
     "bullmq": "^6.7.11",
