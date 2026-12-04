@@ -1,8 +1,12 @@
+import type { Queue } from 'bullmq';
 import Fastify, { type FastifyServerOptions } from 'fastify';
 import type { Redis } from 'ioredis';
+import type { Channels } from '../alerts/deliver.js';
+import type { DeliverJobData } from '../alerts/outbox.js';
 import type { CreditLedger } from '../credits.js';
 import type { Db } from '../db/client.js';
 import type { UrlSafetyOptions } from '../security/url-safety.js';
+import { registerAlertRoutes } from './alerts.js';
 import { registerHealthRoute } from './health.js';
 import { registerHistoryRoutes } from './history.js';
 import { ValidationError } from './validation.js';
@@ -14,6 +18,12 @@ export type AppDeps = {
   urlSafety?: UrlSafetyOptions;
   /** When set, GET /health reports today's credit use and remaining budget. */
   credits?: CreditLedger;
+  /** URL-safety options for alert destinations. Defaults to the strict ones. */
+  destinationUrlSafety?: UrlSafetyOptions;
+  /** Alert channels, for POST /destinations/:id/test. */
+  channels?: Partial<Channels>;
+  /** Alert queue, for POST /deliveries/:id/retry. */
+  deliverQueue?: Queue<DeliverJobData>;
 };
 
 export function buildApp(deps: AppDeps, opts: FastifyServerOptions = {}) {
@@ -39,5 +49,11 @@ export function buildApp(deps: AppDeps, opts: FastifyServerOptions = {}) {
   registerHealthRoute(app, deps.db, deps.redis, deps.credits);
   registerWatchRoutes(app, deps.db, deps.urlSafety);
   registerHistoryRoutes(app, deps.db);
+  registerAlertRoutes(app, {
+    db: deps.db,
+    urlSafety: deps.destinationUrlSafety,
+    channels: deps.channels,
+    deliverQueue: deps.deliverQueue,
+  });
   return app;
 }
