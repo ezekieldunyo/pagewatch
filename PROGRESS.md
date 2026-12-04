@@ -8,7 +8,7 @@ Claude Code appends one section here at the end of each day (see CLAUDE.md).
 | --- | ------------------------------------------- | ----------- |
 | 1   | Project setup, database, Context.dev client | done        |
 | 2   | Queue, scheduler, crawl worker, URL safety  | done        |
-| 3   | Normalization and change detection          | not started |
+| 3   | Normalization and change detection          | done        |
 | 4   | Alerts: webhooks, Slack, email              | not started |
 | 5   | Dashboard                                   | not started |
 | 6   | Measurements and write-up                   | not started |
@@ -24,12 +24,27 @@ Claude Code appends one section here at the end of each day (see CLAUDE.md).
   (`run.completed`), as an alternative trigger to polling. Verify
   `X-Context-Signature` (HMAC-SHA256 of `t.body`, 300s tolerance) on raw
   bytes. Needs a public HTTPS URL. Details in `docs/contextdev-notes.md`.
-- **Day 3 (noise):** even with `mainContentOnly`, the quickstart snapshot
-  contains UI text like "Copy pageCopy page" and "Was this page helpful?
-  YesNo". Good first normalization cases. `sharedParams.excludeSelectors`
-  (up to 50 CSS selectors) could filter per site at the source.
-- **Day 3 (hash):** `contentHash()` hashes raw markdown. Switch it to
-  normalized content.
+- **Day 4 (alerts):** `crawlWatch()` returns `{ snapshot, change }`, and the
+  `changes` row is written in the same transaction as the snapshot. That's
+  the natural place to insert outbox rows. Alert only on `diff.blocks`, never
+  on `diff.suppressed` (churn).
+- **Day 4 (alerts):** a watch can have `lastStatus: 'ok'` with a non-null
+  `lastError`. That means its ignore patterns timed out (a warning, not a
+  failure). Don't page anyone for it.
+- **Day 5 (dashboard):** `PATCH /watches/:id` now covers `active`, interval,
+  label and `ignorePatterns`. The diff view can render `words` (jsdiff
+  added/removed parts). Render as text only: diff content is untrusted page
+  text (XSS).
+- **Day 6 (benchmark):** the corpus score (100/100) is not a held-out result.
+  I wrote both the cases and the rules on the same day. Measure on real
+  consecutive snapshots of real sites, labelled before looking at the output.
+  Watch for over-masking: dates are masked, so a changed event or release
+  date alone is NOT a change; and boilerplate rules drop any block mentioning
+  "accept cookies". `sharedParams.excludeSelectors` (Context.dev side) could
+  remove per-site noise at the source.
+- **Any day (dev setup):** the repo is inside OneDrive. OneDrive locks
+  `node_modules` files while syncing (`EBUSY` in lint, once on day 3). Moving
+  the project out of OneDrive, or excluding `node_modules`, avoids it.
 - **Day 6 (write-up):** Context.dev has its own `POST /monitors` API (read on
   day 2, summary and decision in `docs/contextdev-notes.md`). Worth a
   paragraph in REPORT.md on why Pagewatch polls instead: its own noise rules,
@@ -40,8 +55,6 @@ Claude Code appends one section here at the end of each day (see CLAUDE.md).
   outbox, retries). Mention "Context.dev monitors as the trigger" as a planned
   integration. Keep the "why we poll" paragraph above framed as a design
   trade-off for self-hosting, not as a criticism of monitors.
-- **Day 5 (API):** there's no way to pause/resume a watch (`active`) or
-  change its interval yet. The scheduler already honours `active`.
 - **Any day:** `GET /v1/org/usage` returns the credit balance. A
   `pnpm credits` script would help track the budget.
 
@@ -232,5 +245,125 @@ desc)` indexes. FKs cascade on delete. Migration
 - [x] `POST /watches` with `http://169.254.169.254/latest/meta-data` is rejected
 - [x] url-safety tests (30+ cases) pass, including rebinding and redirect cases
 - [x] The credit budget visibly stops crawling when reached
+- [x] `pnpm test`, `pnpm lint` and `pnpm typecheck` all pass
+- [x] End-of-day routine from CLAUDE.md done
+
+## Between day 2 and day 3 (2026-12-04)
+
+- **Pre-commit hook** (`181843a`): `.githooks/pre-commit` runs `pnpm lint`
+  and `pnpm typecheck`. The `prepare` script sets `core.hooksPath`, so no
+  husky dependency. Tests aren't in the hook because they need Docker.
+- **`DAILY_CREDIT_BUDGET` default lowered from 50 to 30** (`f4b3219`), at the
+  user's request.
+
+## Day 3 (2026-12-04): normalization and change detection
+
+### Built
+
+- **Noise corpus (`test/corpus/`, `test/corpus.test.ts`):** 27 snapshot pairs:
+  16 noise, 11 real changes. They're built from the two recorded fixtures plus
+  hand-made pricing, changelog and blog pages. Each pair has `case.json` with
+  the expected verdict and the text the diff must contain. The runner prints
+  precision and recall and requires 90%+. The corpus is protected from
+  Prettier and git line-ending normalization, because some cases test CRLF and
+  trailing spaces.
+- **Normalization (`src/diff/normalize.ts`):** small exported steps, each
+  unit-tested:
+  1. whitespace, line endings, list markers and emphasis style
+  2. tracking and session parameters stripped from URLs
+  3. per-watch ignore patterns
+  4. dates, times, relative times, copyright years, UUIDs, hex IDs and tokens
+     masked with placeholders
+  5. split into heading, paragraph, list-item, table-row and code blocks
+  6. boilerplate blocks and whole sections dropped, using
+     `config/boilerplate.json` (user-editable)
+
+  `snapshots.content_hash` now hashes the normalized text.
+  `pnpm rehash-snapshots` recomputes it; I ran it on the dev database (2
+  checked, 1 updated).
+
+- **Detection (`src/diff/detect.ts`, `src/crawl/changes.ts`):** if the hashes
+  match, there's no change (fast path). Otherwise jsdiff compares the block
+  arrays, and similar replaced blocks become "modified" with a word diff.
+  Summaries name sections ("2 sections changed: Pricing, Changelog"). A
+  `changes` row is written only when meaningful blocks remain, in the same
+  transaction as the snapshot.
+- **Churn suppression (`src/diff/churn.ts`, `watch_noise` table):** each
+  block position keeps a 5-bit history of the last 5 comparisons, unchanged
+  crawls included. A position that changed in 4 of the last 5 is noisy: it
+  goes into `changes.diff.suppressed` instead of the alert. It becomes quiet
+  again after enough unchanged crawls.
+- **Ignore rules:** `watches.ignore_patterns` (text[]), settable on create
+  and through the new `PATCH /watches/:id`, which also covers label,
+  interval and `active`. Patterns are validated: at most 200 characters, at
+  most 20, must compile, must not match empty text. They run in a
+  `worker_threads` thread that is terminated after 100 ms. Thread start-up
+  doesn't count against the limit. The thread is ref'd only while a request
+  is in flight.
+- **API:** `GET /watches/:id/changes`, `GET /changes/:id`,
+  `GET /watches/:id/snapshots`, all keyset-paginated with an opaque cursor.
+- **Tests:** 279 (was 167): normalization steps, block diff, churn, corpus,
+  ReDoS, ignore rules end to end, pagination edge cases.
+
+### Corpus numbers
+
+| Detector                                | Precision | Recall |
+| --------------------------------------- | --------- | ------ |
+| Raw text comparison (task 1 baseline)   | 42.3%     | 100%   |
+| Normalization + block diff (end of day) | 100%      | 100%   |
+
+All 11 real changes show the expected text in the diff. **This is not a
+held-out score.** I wrote the cases before the rules, but on the same day,
+so the rules naturally cover them. The honest measurement belongs on day 6:
+real consecutive snapshots, labelled blind (see Notes for later).
+
+### Decisions
+
+- **Block position as churn identity** (`section|kind|index`): a rotating
+  paragraph keeps its key while its text changes every time. The cost is
+  that inserting a block shifts the keys of later same-kind blocks in that
+  section. That can briefly count as churn, but 4 of 5 is a high bar.
+- **Suppressed blocks are stored, not dropped:** they're kept in
+  `changes.diff.suppressed` when there's also a real change. If only noisy
+  blocks changed, no `changes` row is written. The snapshot itself is always
+  stored.
+- **Dates are masked:** a page where only a date changed (an event moving
+  from May 3 to May 10) reports no change. That's the right default for
+  "last updated" lines; per-site exceptions need a future "don't mask" rule.
+- **Ignore-pattern timeout:** if either snapshot's patterns time out, both are
+  compared without patterns, so the comparison never mixes the two forms. The
+  check still succeeds, with a warning in `lastError`.
+- **Keyset pagination on millisecond-truncated time:** Postgres stores
+  microseconds and JS Dates hold milliseconds. Paging on raw time could skip
+  rows less than 1 ms apart, and a test covers this.
+- **Similarity tokenizer** splits on letters and digits, so "$29/month" and
+  "$35/month" are similar (modified, with a word diff) rather than unrelated.
+  The history API test found this.
+- **New dependency (approved):** `diff` (jsdiff 9). No `re2`; the
+  worker-thread timeout was chosen instead.
+
+### Known issues
+
+- **Shell escaping in my tooling:** in this environment, the Bash tool
+  collapses `\\` to `\` inside heredocs. It mangled `config/boilerplate.json`
+  (caught by a parse error), `test/ignore.test.ts` (caught because the test
+  failed), and a day-2 README curl example (fixed today). I now write files
+  that contain backslashes with the file tools only.
+- **Machine sleep froze a test run once:** one test reported 855 s. A clean
+  rerun took about 15 s.
+- **Docker Desktop stopped again** before day 3. `docker desktop start` and
+  `docker compose up -d --wait` brought it back.
+- **One pre-commit attempt** failed on an OneDrive `EBUSY` lock and on a real
+  lint error (literal no-break-space characters in a regex). Both were fixed
+  before the commit landed.
+
+### Done when
+
+- [x] The corpus runner prints precision and recall: 100% / 100% (baseline
+      42.3% / 100%). These numbers are in this file.
+- [x] A timestamp-only change creates no `changes` row, and a price change does
+      (`test/changes.test.ts`)
+- [x] A malicious regex like `(a+)+$` can't hang the worker
+      (`src/diff/safe-regex.test.ts`, `test/ignore.test.ts`)
 - [x] `pnpm test`, `pnpm lint` and `pnpm typecheck` all pass
 - [x] End-of-day routine from CLAUDE.md done

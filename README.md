@@ -69,20 +69,54 @@ curl localhost:3000/health
 curl -X POST localhost:3000/watches -H 'content-type: application/json' \
   -d '{"url":"https://example.com","label":"Example","intervalMinutes":60}'
 # rejected by the SSRF guard (400 unsafe_url):
-curl -X POST localhost:3000/watches -H 'content-type: application/json'   -d '{"url":"http://169.254.169.254/latest/meta-data"}'
+curl -X POST localhost:3000/watches -H 'content-type: application/json' \
+  -d '{"url":"http://169.254.169.254/latest/meta-data"}'
 curl localhost:3000/watches
 pnpm fetch-once <watchId>     # one real Context.dev call (about 1 credit)
 ```
 
-| Script                                 | What it does                                                               |
-| -------------------------------------- | -------------------------------------------------------------------------- |
-| `pnpm dev` / `pnpm start`              | API server (watch mode / built)                                            |
-| `pnpm worker`                          | scheduler + crawl worker (uses credits)                                    |
-| `pnpm test`                            | Vitest: unit + integration (needs docker compose; never calls Context.dev) |
-| `pnpm lint` / `pnpm typecheck`         | ESLint + Prettier check / `tsc --noEmit`                                   |
-| `pnpm db:generate` / `pnpm db:migrate` | create / apply Drizzle migrations                                          |
-| `pnpm fetch-once <watchId>`            | fetch one watch now and save a snapshot (uses credits)                     |
-| `pnpm record-fixture <url>`            | save a real API response as a test fixture (uses credits)                  |
+### Change detection
+
+Each new snapshot is compared with the previous one. Before comparing,
+Pagewatch normalizes the Markdown so noise doesn't count as a change:
+whitespace and list/emphasis style, tracking and session parameters in links
+(`utm_*`, `fbclid`, `ref`, `sessionid`, ...), dates, times, "3 hours ago",
+copyright years and random IDs, plus cookie banners, newsletter prompts, ads
+and "Related articles"-style sections. That last list lives in
+[`config/boilerplate.json`](config/boilerplate.json); add your own patterns
+there. After changing it, run `pnpm rehash-snapshots`.
+
+What's left is diffed block by block (headings, paragraphs, list items, table
+rows). A block that changes on almost every crawl (4 of the last 5) is treated
+as noise: it is stored with the change but left out of alerts.
+
+```sh
+curl localhost:3000/watches/<id>/changes         # newest first, ?limit=&cursor=
+curl localhost:3000/changes/<changeId>           # full block + word diff
+curl localhost:3000/watches/<id>/snapshots       # newest first, ?limit=&cursor=
+# Ignore a visitor counter on one watch:
+curl -X PATCH localhost:3000/watches/<id> -H 'content-type: application/json' \
+  -d '{"ignorePatterns":["^visitors today: \\d+$"]}'
+```
+
+**Ignore patterns are untrusted regexes, so they're sandboxed.** A pattern like
+`(a+)+$` can backtrack for hours on the right input (ReDoS) and would freeze
+the worker for every watch. Pagewatch caps patterns at 200 characters and 20
+per watch, rejects ones that don't compile or match empty text, and runs them
+in a separate worker thread that is killed after 100 ms. When that happens the
+check still completes without the patterns, and the watch shows a warning in
+`lastError`.
+
+| Script                                 | What it does                                                                |
+| -------------------------------------- | --------------------------------------------------------------------------- |
+| `pnpm dev` / `pnpm start`              | API server (watch mode / built)                                             |
+| `pnpm worker`                          | scheduler + crawl worker (uses credits)                                     |
+| `pnpm test`                            | Vitest: unit + integration (needs docker compose; never calls Context.dev)  |
+| `pnpm lint` / `pnpm typecheck`         | ESLint + Prettier check / `tsc --noEmit`                                    |
+| `pnpm db:generate` / `pnpm db:migrate` | create / apply Drizzle migrations                                           |
+| `pnpm fetch-once <watchId>`            | fetch one watch now and save a snapshot (uses credits)                      |
+| `pnpm record-fixture <url>`            | save a real API response as a test fixture (uses credits)                   |
+| `pnpm rehash-snapshots`                | recompute snapshot hashes after changing normalization rules (no API calls) |
 
 `pnpm install` also sets up a git pre-commit hook (`.githooks/pre-commit`) that
 runs `pnpm lint` and `pnpm typecheck`. Run `pnpm test` before pushing.
