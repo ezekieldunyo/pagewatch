@@ -1,3 +1,4 @@
+import { createDeliveriesForChange } from '../alerts/outbox.js';
 import type { DbOrTx } from '../db/client.js';
 import { changes, type Change, type Snapshot } from '../db/schema.js';
 import { recordComparison } from '../diff/churn.js';
@@ -35,7 +36,8 @@ const defaultPair = async (previousMarkdown: string, currentMarkdown: string) =>
  * 1. Same normalized hash: no change (fast path, no diffing).
  * 2. Otherwise diff the blocks.
  * 3. Update the watch's churn history; drop changes in noisy blocks.
- * 4. Store a row only if meaningful changes remain.
+ * 4. Store a row only if meaningful changes remain, plus one pending
+ *    delivery per matching destination (the alert outbox).
  */
 export async function detectAndStoreChange(
   db: DbOrTx,
@@ -75,5 +77,8 @@ export async function detectAndStoreChange(
       diff: stored,
     })
     .returning();
+  // Outbox: same transaction as the change, so an alert can't be lost between
+  // saving the change and queuing the delivery.
+  await createDeliveriesForChange(db, row!);
   return row!;
 }

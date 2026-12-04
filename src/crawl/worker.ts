@@ -1,6 +1,7 @@
 import { DelayedError, UnrecoverableError, Worker, type Job, type Queue } from 'bullmq';
 import { eq } from 'drizzle-orm';
 import type { Redis } from 'ioredis';
+import { enqueueDeliveriesForChange, type DeliverJobData } from '../alerts/outbox.js';
 import type { PageFetcher } from '../contextdev/client.js';
 import { AuthError, FetchFailed, RateLimited } from '../contextdev/errors.js';
 import type { CreditLedger } from '../credits.js';
@@ -29,6 +30,8 @@ export type CrawlWorkerDeps = {
   hostLimiter?: HostLimiter;
   /** Records the credits each fetch used, for the daily budget. */
   credits?: CreditLedger;
+  /** Alert queue: deliveries for a new change are queued here after the crawl commits. */
+  deliverQueue?: Queue<DeliverJobData>;
   log?: Pick<Console, 'info' | 'warn' | 'error'>;
 };
 
@@ -75,6 +78,15 @@ export function createCrawlProcessor(deps: CrawlWorkerDeps) {
           `credits used: ${snapshot.creditsUsed ?? 'not reported'}, ` +
           (change ? `CHANGED: ${change.summary}` : 'no meaningful change'),
       );
+      if (change && deps.deliverQueue) {
+        // Best effort: the deliveries are already committed, and the sweeper
+        // queues them later if this fails.
+        try {
+          await enqueueDeliveriesForChange(deps.db, deps.deliverQueue, change.id);
+        } catch (err) {
+          log.warn(`crawl ${watchId}: could not queue alerts, the sweeper will: ${String(err)}`);
+        }
+      }
       return { snapshotId: snapshot.id, changeId: change?.id ?? null };
     } catch (err) {
       if (err instanceof WatchNotFound) {

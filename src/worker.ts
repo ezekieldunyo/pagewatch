@@ -4,6 +4,7 @@
  * (fetches pages through Context.dev).
  * Real API calls: every job uses credits (about 1 per page).
  */
+import { createDeliverQueue, startSweeper } from './alerts/outbox.js';
 import { loadConfig } from './config.js';
 import { ContextDevFetcher } from './contextdev/client.js';
 import { CreditLedger } from './credits.js';
@@ -18,6 +19,7 @@ const config = loadConfig();
 const { db, close: closeDb } = createDb(config.DATABASE_URL);
 const connection = createBullConnection(config.REDIS_URL);
 const queue = createCrawlQueue(connection);
+const deliverQueue = createDeliverQueue(connection);
 const fetcher = new ContextDevFetcher({ apiKey: config.CONTEXTDEV_API_KEY });
 const credits = new CreditLedger(connection, config.DAILY_CREDIT_BUDGET);
 
@@ -32,6 +34,7 @@ const worker = createCrawlWorker(
     queue,
     hostLimiter: new HostLimiter(connection, { perHost: config.PER_HOST_CONCURRENCY }),
     credits,
+    deliverQueue,
   },
   {
     connection,
@@ -51,6 +54,8 @@ console.info(
 // Safe to run in every worker process: a Postgres advisory lock lets only one
 // scheduler tick run at a time.
 const stopScheduler = startScheduler({ db, queue, credits });
+// Re-queues alert deliveries whose job never got queued or was lost.
+const stopSweeper = startSweeper(db, deliverQueue);
 
 let stopping = false;
 async function shutdown(signal: string) {
@@ -58,9 +63,11 @@ async function shutdown(signal: string) {
   stopping = true;
   console.info(`worker: ${signal} received, finishing current jobs...`);
   await stopScheduler();
+  stopSweeper();
   // close() stops taking new jobs and waits for the active ones to finish.
   await worker.close();
   await queue.close();
+  await deliverQueue.close();
   await sharedRegexRunner().close();
   await closeDb();
   connection.disconnect();
