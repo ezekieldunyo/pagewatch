@@ -83,14 +83,13 @@ export async function schedulerTick(deps: SchedulerDeps, now = new Date()): Prom
     let allowance = due.length;
     if (deps.credits) {
       const budget = await deps.credits.status();
-      allowance = Math.max(
-        0,
-        Math.min(due.length, budget.remaining - (await pendingJobs(deps.queue))),
-      );
+      const pending = await pendingJobs(deps.queue);
+      allowance = Math.max(0, Math.min(due.length, budget.remaining - pending));
       if (allowance < due.length) {
         (deps.log ?? console).warn(
-          `scheduler: daily credit budget reached (${budget.used}/${budget.budget} used on ` +
-            `${budget.date} UTC). Holding ${due.length - allowance} due watch(es) until it resets. ` +
+          `scheduler: daily credit budget reached (${budget.used}/${budget.budget} credits used ` +
+            `on ${budget.date} UTC, ${pending} job(s) pending). Queued ${allowance}, holding ` +
+            `${due.length - allowance} due watch(es) until midnight UTC. ` +
             'Raise DAILY_CREDIT_BUDGET to crawl more.',
         );
       }

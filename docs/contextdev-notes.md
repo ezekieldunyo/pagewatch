@@ -129,3 +129,42 @@ There is an official npm package, `context.dev` (Node 20+). We call the REST
 API with `fetch` instead: it keeps dependencies small, lets us control
 timeouts and retries precisely, and is easy to mock in tests. The SDK retries
 twice on 408/409/429/5xx by default, which would fight our queue's backoff.
+
+## Monitors and webhooks (read 2026-12-04, day 2)
+
+Sources: <https://docs.context.dev/monitors/overview.md>,
+<https://docs.context.dev/monitors/targets.md>,
+<https://docs.context.dev/monitors/schedules.md>,
+<https://docs.context.dev/monitors/runs-and-changes.md>,
+<https://docs.context.dev/monitors/webhooks.md>,
+<https://docs.context.dev/monitors/limits-and-errors.md>,
+<https://docs.context.dev/webhooks.md>, the `api-reference/monitors/*` pages,
+and the credits and billing pages.
+
+Context.dev has its own hosted monitors: `POST /v1/monitors` with a `target`
+(`page`, `sitemap`, `extract` or `search`), `change_detection` (`exact` text
+diff, or `semantic` with an AI judge and `confidence_threshold`), a
+`schedule` (`interval`, 10 minutes to 1 year, default daily) and an optional
+per-monitor `webhook`. Also: `POST /monitors/{id}/run`, runs and changes
+listing, `GET /monitors/limits`, `GET /monitors/credit-usage`.
+
+- **Cost:** 1 credit per page run (baseline included); failed or skipped runs
+  are free. Same price as our scrape.
+- **Plan limits:** Free plan allows 10 monitors (paused ones count).
+- **Page targets** capture visible text with `include_selectors` /
+  `exclude_selectors` and `normalize_whitespace`. No `mainContentOnly`,
+  no `maxAgeMs`, no markdown output.
+- **Webhooks:** events `change.detected` and `run.completed`. Payload has the
+  change record (`diff` capped at 100k chars, before/after excerpts), not the
+  full page. Signed with `X-Context-Signature: t=<unix>,v1=<hex HMAC-SHA256 of
+"t.body">` using a `whsec_` secret. Retries over up to 72h. Registered per
+  monitor only.
+- Whether monitor runs count against the scrape concurrency limit is not
+  documented.
+
+**Decision (day 2):** Pagewatch keeps its own scheduler and polling. Reasons:
+monitors would take over change detection (our day-3 noise rules), webhooks
+need a public HTTPS endpoint (a laptop install has none), payloads don't carry
+the full page we store as a snapshot, and the free plan caps us at 10. A
+"use a Context.dev monitor as the trigger" mode is a possible later addition
+(see PROGRESS.md, Notes for later).

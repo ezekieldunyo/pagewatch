@@ -55,12 +55,21 @@ pnpm install
 docker compose up -d --wait   # Postgres 16 + Redis 7
 pnpm db:migrate
 pnpm dev                      # API on http://localhost:3000
+pnpm worker                   # in a second terminal: scheduler + crawl worker
 ```
+
+The worker checks every minute for due watches and fetches them through
+Context.dev, so **it spends real credits** (about 1 per fetch). It stays
+within the free plan by default: 2 requests at once, 10 per minute, 1 at a
+time per site, and at most `DAILY_CREDIT_BUDGET` (default 50) credits per UTC
+day. `GET /health` shows today's credit use.
 
 ```sh
 curl localhost:3000/health
 curl -X POST localhost:3000/watches -H 'content-type: application/json' \
   -d '{"url":"https://example.com","label":"Example","intervalMinutes":60}'
+# rejected by the SSRF guard (400 unsafe_url):
+curl -X POST localhost:3000/watches -H 'content-type: application/json'   -d '{"url":"http://169.254.169.254/latest/meta-data"}'
 curl localhost:3000/watches
 pnpm fetch-once <watchId>     # one real Context.dev call (about 1 credit)
 ```
@@ -68,6 +77,7 @@ pnpm fetch-once <watchId>     # one real Context.dev call (about 1 credit)
 | Script                                 | What it does                                                               |
 | -------------------------------------- | -------------------------------------------------------------------------- |
 | `pnpm dev` / `pnpm start`              | API server (watch mode / built)                                            |
+| `pnpm worker`                          | scheduler + crawl worker (uses credits)                                    |
 | `pnpm test`                            | Vitest: unit + integration (needs docker compose; never calls Context.dev) |
 | `pnpm lint` / `pnpm typecheck`         | ESLint + Prettier check / `tsc --noEmit`                                   |
 | `pnpm db:generate` / `pnpm db:migrate` | create / apply Drizzle migrations                                          |
