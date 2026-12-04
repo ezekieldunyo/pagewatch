@@ -1,0 +1,104 @@
+import { UnrecoverableError, Worker, type Job, type Queue } from 'bullmq';
+import type { Redis } from 'ioredis';
+import type { PageFetcher } from '../contextdev/client.js';
+import { AuthError, FetchFailed, RateLimited } from '../contextdev/errors.js';
+import type { Db } from '../db/client.js';
+import { CRAWL_QUEUE, type CrawlJobData } from '../queue.js';
+import { crawlWatch, recordCrawlFailure, WatchNotFound } from './snapshot.js';
+
+/** Wait this long after a 429 that came without a Retry-After header. */
+const DEFAULT_RATE_LIMIT_MS = 60_000;
+/** Out of credits (402): stop calling the API for an hour, then try again. */
+const OUT_OF_CREDITS_PAUSE_MS = 60 * 60_000;
+
+export type CrawlResult = { snapshotId: string } | { skipped: 'watch_deleted' };
+
+export type CrawlWorkerDeps = {
+  db: Db;
+  fetcher: PageFetcher;
+  /** The crawl queue, used to apply a queue-wide rate limit after a 429. */
+  queue: Queue<CrawlJobData>;
+  log?: Pick<Console, 'info' | 'warn' | 'error'>;
+};
+
+/**
+ * The job handler, separate from the Worker so tests can call it directly.
+ *
+ * Failure policy:
+ * - `RateLimited` (429): pause the whole queue for Retry-After seconds and put
+ *   the job back without using up an attempt.
+ * - `FetchFailed` with `USAGE_EXCEEDED` (402): same, but for an hour. Retrying
+ *   sooner can't succeed and would only add noise.
+ * - `AuthError`: no retry, a bad key won't fix itself.
+ * - Anything else: retried by BullMQ (3 attempts, exponential backoff).
+ * - The watch is marked `error` only when the failure is final.
+ */
+export function createCrawlProcessor(deps: CrawlWorkerDeps) {
+  const log = deps.log ?? console;
+
+  return async (job: Job<CrawlJobData>): Promise<CrawlResult> => {
+    const { watchId } = job.data;
+    try {
+      const snapshot = await crawlWatch(deps.db, deps.fetcher, watchId);
+      log.info(
+        `crawl ${watchId}: snapshot ${snapshot.id}, ${snapshot.latencyMs} ms, ` +
+          `credits used: ${snapshot.creditsUsed ?? 'not reported'}`,
+      );
+      return { snapshotId: snapshot.id };
+    } catch (err) {
+      if (err instanceof WatchNotFound) {
+        // Deleted while queued. Nothing to mark, nothing to retry.
+        return { skipped: 'watch_deleted' };
+      }
+      if (err instanceof RateLimited) {
+        const ms = err.retryAfterSeconds ? err.retryAfterSeconds * 1000 : DEFAULT_RATE_LIMIT_MS;
+        log.warn(`crawl ${watchId}: Context.dev rate limit, pausing the queue for ${ms} ms`);
+        await deps.queue.rateLimit(ms);
+        throw Worker.RateLimitError();
+      }
+      if (err instanceof FetchFailed && err.errorCode === 'USAGE_EXCEEDED') {
+        log.error(
+          `crawl ${watchId}: Context.dev credits are used up (402 USAGE_EXCEEDED). ` +
+            `Pausing crawls for ${OUT_OF_CREDITS_PAUSE_MS / 60_000} minutes.`,
+        );
+        await deps.queue.rateLimit(OUT_OF_CREDITS_PAUSE_MS);
+        throw Worker.RateLimitError();
+      }
+
+      const unrecoverable = err instanceof AuthError;
+      const lastAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+      if (unrecoverable || lastAttempt) {
+        await recordCrawlFailure(deps.db, watchId, err);
+        log.error(`crawl ${watchId}: giving up: ${String(err)}`);
+      } else {
+        log.warn(
+          `crawl ${watchId}: attempt ${job.attemptsMade + 1} failed, will retry: ${String(err)}`,
+        );
+      }
+      if (unrecoverable)
+        throw new UnrecoverableError(`${(err as Error).name}: ${(err as Error).message}`);
+      throw err;
+    }
+  };
+}
+
+export type CrawlWorkerOptions = {
+  connection: Redis;
+  /** Jobs this process runs at once. */
+  concurrency: number;
+  /** Requests per minute across all workers on this queue. */
+  requestsPerMinute: number;
+  prefix?: string;
+  autorun?: boolean;
+};
+
+export function createCrawlWorker(deps: CrawlWorkerDeps, opts: CrawlWorkerOptions) {
+  return new Worker<CrawlJobData, CrawlResult>(CRAWL_QUEUE, createCrawlProcessor(deps), {
+    connection: opts.connection,
+    prefix: opts.prefix,
+    concurrency: opts.concurrency,
+    // BullMQ's limiter is stored in Redis, so it is shared by every worker process.
+    limiter: { max: opts.requestsPerMinute, duration: 60_000 },
+    autorun: opts.autorun ?? true,
+  });
+}

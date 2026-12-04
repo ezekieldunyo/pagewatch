@@ -6,6 +6,11 @@ const EnvSchema = z.object({
   REDIS_URL: z.url({ protocol: /^rediss?$/ }),
   CONTEXTDEV_API_KEY: z.string().min(1),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  // Crawl jobs one worker process runs at once.
+  WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(100).default(2),
+  // Context.dev limits across ALL worker processes (free plan: 2 concurrent, 10/min).
+  CONTEXTDEV_MAX_CONCURRENT: z.coerce.number().int().min(1).max(500).default(2),
+  CONTEXTDEV_REQUESTS_PER_MINUTE: z.coerce.number().int().min(1).max(10_000).default(10),
 });
 
 export type Config = z.infer<typeof EnvSchema>;

@@ -10,7 +10,21 @@ const valid = {
 
 describe('parseConfig', () => {
   it('parses a valid environment and coerces PORT', () => {
-    expect(parseConfig(valid)).toEqual({ ...valid, PORT: 4000 });
+    expect(parseConfig(valid)).toMatchObject({ ...valid, PORT: 4000 });
+  });
+
+  it('defaults crawl limits to the Context.dev free plan', () => {
+    expect(parseConfig(valid)).toMatchObject({
+      WORKER_CONCURRENCY: 2,
+      CONTEXTDEV_MAX_CONCURRENT: 2,
+      CONTEXTDEV_REQUESTS_PER_MINUTE: 10,
+    });
+  });
+
+  it('rejects a zero concurrency', () => {
+    expect(() => parseConfig({ ...valid, WORKER_CONCURRENCY: '0' })).toThrowError(
+      /WORKER_CONCURRENCY/,
+    );
   });
 
   it('defaults PORT to 3000', () => {
