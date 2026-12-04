@@ -1,0 +1,9 @@
+#!/bin/sh
+# Pagewatch pre-commit: block commits that fail lint or typecheck.
+# Installed by `pnpm install` (the "prepare" script sets core.hooksPath).
+# Tests are not run here: they need docker compose. Run `pnpm test` yourself.
+set -e
+echo "pre-commit: pnpm lint"
+pnpm lint
+echo "pre-commit: pnpm typecheck"
+pnpm typecheck

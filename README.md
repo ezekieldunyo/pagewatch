@@ -61,7 +61,7 @@ pnpm worker                   # in a second terminal: scheduler + crawl worker
 The worker checks every minute for due watches and fetches them through
 Context.dev, so **it spends real credits** (about 1 per fetch). It stays
 within the free plan by default: 2 requests at once, 10 per minute, 1 at a
-time per site, and at most `DAILY_CREDIT_BUDGET` (default 50) credits per UTC
+time per site, and at most `DAILY_CREDIT_BUDGET` (default 30) credits per UTC
 day. `GET /health` shows today's credit use.
 
 ```sh
@@ -83,6 +83,9 @@ pnpm fetch-once <watchId>     # one real Context.dev call (about 1 credit)
 | `pnpm db:generate` / `pnpm db:migrate` | create / apply Drizzle migrations                                          |
 | `pnpm fetch-once <watchId>`            | fetch one watch now and save a snapshot (uses credits)                     |
 | `pnpm record-fixture <url>`            | save a real API response as a test fixture (uses credits)                  |
+
+`pnpm install` also sets up a git pre-commit hook (`.githooks/pre-commit`) that
+runs `pnpm lint` and `pnpm typecheck`. Run `pnpm test` before pushing.
 
 Integration tests use a separate `pagewatch_test` database, which is created
 and migrated automatically.
