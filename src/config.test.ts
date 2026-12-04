@@ -21,6 +21,10 @@ describe('parseConfig', () => {
     });
   });
 
+  it('defaults the daily credit budget to 30', () => {
+    expect(parseConfig(valid).DAILY_CREDIT_BUDGET).toBe(30);
+  });
+
   it('rejects a zero concurrency', () => {
     expect(() => parseConfig({ ...valid, WORKER_CONCURRENCY: '0' })).toThrowError(
       /WORKER_CONCURRENCY/,
