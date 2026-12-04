@@ -7,7 +7,7 @@
  * from what a user would call a "real" change, not from the algorithm: if one
  * fails, fix the detector, not the case.
  */
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { diffSnapshots, type SnapshotDiff } from '../src/diff/detect.js';
@@ -15,12 +15,15 @@ import { diffSnapshots, type SnapshotDiff } from '../src/diff/detect.js';
 type Case = { changed: boolean; diffIncludes?: string[]; note: string };
 
 const CORPUS = join(import.meta.dirname, 'corpus');
-const cases = readdirSync(CORPUS, { withFileTypes: true })
-  .filter((d) => d.isDirectory())
-  .map((d) => {
-    const dir = join(CORPUS, d.name);
+// statSync, not Dirent.isDirectory(): synced folders (OneDrive) can show up
+// as reparse points, which Dirent reports as symlinks.
+const cases = readdirSync(CORPUS)
+  .filter((name) => statSync(join(CORPUS, name)).isDirectory())
+  .sort()
+  .map((name) => {
+    const dir = join(CORPUS, name);
     return {
-      name: d.name,
+      name,
       before: readFileSync(join(dir, 'before.md'), 'utf8'),
       after: readFileSync(join(dir, 'after.md'), 'utf8'),
       expected: JSON.parse(readFileSync(join(dir, 'case.json'), 'utf8')) as Case,
@@ -44,7 +47,7 @@ const results = cases.map((c) => {
 
 describe('change-detection corpus', () => {
   it('has enough cases of both kinds', () => {
-    expect(cases.length).toBeGreaterThanOrEqual(20);
+    expect(cases.length).toBeGreaterThanOrEqual(32);
     expect(cases.filter((c) => c.expected.changed).length).toBeGreaterThanOrEqual(5);
     expect(cases.filter((c) => !c.expected.changed).length).toBeGreaterThanOrEqual(5);
   });
