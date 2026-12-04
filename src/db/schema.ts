@@ -21,6 +21,8 @@ export const watches = pgTable('watches', {
   active: boolean('active').notNull().default(true),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   lastCheckedAt: timestamp('last_checked_at', { withTimezone: true }),
+  /** When the scheduler last queued a crawl. Stops re-queuing while a job waits or retries. */
+  lastEnqueuedAt: timestamp('last_enqueued_at', { withTimezone: true }),
   lastStatus: watchStatus('last_status'),
   lastError: text('last_error'),
 });

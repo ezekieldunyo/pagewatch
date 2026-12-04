@@ -11,6 +11,8 @@ const EnvSchema = z.object({
   // Context.dev limits across ALL worker processes (free plan: 2 concurrent, 10/min).
   CONTEXTDEV_MAX_CONCURRENT: z.coerce.number().int().min(1).max(500).default(2),
   CONTEXTDEV_REQUESTS_PER_MINUTE: z.coerce.number().int().min(1).max(10_000).default(10),
+  // Politeness: crawl jobs allowed at once against the same hostname.
+  PER_HOST_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(1),
 });
 
 export type Config = z.infer<typeof EnvSchema>;

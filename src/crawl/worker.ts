@@ -1,15 +1,20 @@
-import { UnrecoverableError, Worker, type Job, type Queue } from 'bullmq';
+import { DelayedError, UnrecoverableError, Worker, type Job, type Queue } from 'bullmq';
+import { eq } from 'drizzle-orm';
 import type { Redis } from 'ioredis';
 import type { PageFetcher } from '../contextdev/client.js';
 import { AuthError, FetchFailed, RateLimited } from '../contextdev/errors.js';
 import type { Db } from '../db/client.js';
+import { watches } from '../db/schema.js';
 import { CRAWL_QUEUE, type CrawlJobData } from '../queue.js';
+import type { HostLimiter } from './host-limit.js';
 import { crawlWatch, recordCrawlFailure, WatchNotFound } from './snapshot.js';
 
 /** Wait this long after a 429 that came without a Retry-After header. */
 const DEFAULT_RATE_LIMIT_MS = 60_000;
 /** Out of credits (402): stop calling the API for an hour, then try again. */
 const OUT_OF_CREDITS_PAUSE_MS = 60 * 60_000;
+/** When a job's host is busy, look again after this long (plus jitter). */
+const HOST_BUSY_DELAY_MS = 5_000;
 
 export type CrawlResult = { snapshotId: string } | { skipped: 'watch_deleted' };
 
@@ -18,6 +23,8 @@ export type CrawlWorkerDeps = {
   fetcher: PageFetcher;
   /** The crawl queue, used to apply a queue-wide rate limit after a 429. */
   queue: Queue<CrawlJobData>;
+  /** Politeness: caps concurrent jobs per hostname. Optional so unit tests can skip it. */
+  hostLimiter?: HostLimiter;
   log?: Pick<Console, 'info' | 'warn' | 'error'>;
 };
 
@@ -32,12 +39,29 @@ export type CrawlWorkerDeps = {
  * - `AuthError`: no retry, a bad key won't fix itself.
  * - Anything else: retried by BullMQ (3 attempts, exponential backoff).
  * - The watch is marked `error` only when the failure is final.
+ *
+ * Before fetching, the job takes a per-host slot. If the host is busy, the job
+ * goes back to the delayed set without using an attempt.
  */
 export function createCrawlProcessor(deps: CrawlWorkerDeps) {
   const log = deps.log ?? console;
 
-  return async (job: Job<CrawlJobData>): Promise<CrawlResult> => {
+  return async (job: Job<CrawlJobData>, token?: string): Promise<CrawlResult> => {
     const { watchId } = job.data;
+    const [watch] = await deps.db
+      .select({ url: watches.url })
+      .from(watches)
+      .where(eq(watches.id, watchId));
+    if (!watch) return { skipped: 'watch_deleted' };
+
+    const host = new URL(watch.url).hostname;
+    const holder = job.id ?? watchId;
+    if (deps.hostLimiter && !(await deps.hostLimiter.acquire(host, holder))) {
+      const delay = HOST_BUSY_DELAY_MS + Math.floor(Math.random() * HOST_BUSY_DELAY_MS);
+      await job.moveToDelayed(Date.now() + delay, token);
+      throw new DelayedError(`host ${host} is busy`);
+    }
+
     try {
       const snapshot = await crawlWatch(deps.db, deps.fetcher, watchId);
       log.info(
@@ -78,6 +102,8 @@ export function createCrawlProcessor(deps: CrawlWorkerDeps) {
       if (unrecoverable)
         throw new UnrecoverableError(`${(err as Error).name}: ${(err as Error).message}`);
       throw err;
+    } finally {
+      await deps.hostLimiter?.release(host, holder);
     }
   };
 }

@@ -1,13 +1,16 @@
 /**
  * Crawl worker process: `pnpm worker`.
- * Pulls crawl jobs from Redis and fetches pages through Context.dev.
+ * Runs the scheduler (queues due watches every minute) and the crawl worker
+ * (fetches pages through Context.dev).
  * Real API calls: every job uses credits (about 1 per page).
  */
 import { loadConfig } from './config.js';
 import { ContextDevFetcher } from './contextdev/client.js';
+import { HostLimiter } from './crawl/host-limit.js';
 import { createCrawlWorker } from './crawl/worker.js';
 import { createDb } from './db/client.js';
 import { createBullConnection, createCrawlQueue } from './queue.js';
+import { startScheduler } from './scheduler.js';
 
 const config = loadConfig();
 const { db, close: closeDb } = createDb(config.DATABASE_URL);
@@ -20,7 +23,12 @@ const fetcher = new ContextDevFetcher({ apiKey: config.CONTEXTDEV_API_KEY });
 await queue.setGlobalConcurrency(config.CONTEXTDEV_MAX_CONCURRENT);
 
 const worker = createCrawlWorker(
-  { db, fetcher, queue },
+  {
+    db,
+    fetcher,
+    queue,
+    hostLimiter: new HostLimiter(connection, { perHost: config.PER_HOST_CONCURRENCY }),
+  },
   {
     connection,
     concurrency: Math.min(config.WORKER_CONCURRENCY, config.CONTEXTDEV_MAX_CONCURRENT),
@@ -31,14 +39,20 @@ worker.on('error', (err) => console.error('worker error:', err));
 console.info(
   `worker: started (concurrency ${worker.concurrency}, ` +
     `global max ${config.CONTEXTDEV_MAX_CONCURRENT}, ` +
-    `${config.CONTEXTDEV_REQUESTS_PER_MINUTE} requests/min)`,
+    `${config.CONTEXTDEV_REQUESTS_PER_MINUTE} requests/min, ` +
+    `${config.PER_HOST_CONCURRENCY} per host)`,
 );
+
+// Safe to run in every worker process: a Postgres advisory lock lets only one
+// scheduler tick run at a time.
+const stopScheduler = startScheduler({ db, queue });
 
 let stopping = false;
 async function shutdown(signal: string) {
   if (stopping) return;
   stopping = true;
   console.info(`worker: ${signal} received, finishing current jobs...`);
+  await stopScheduler();
   // close() stops taking new jobs and waits for the active ones to finish.
   await worker.close();
   await queue.close();
