@@ -1,0 +1,68 @@
+import type { DbOrTx } from '../db/client.js';
+import { changes, type Change, type Snapshot } from '../db/schema.js';
+import { recordComparison } from '../diff/churn.js';
+import { diffNormalized, summarize, type BlockChange } from '../diff/detect.js';
+import { normalize, type Normalized } from '../diff/normalize.js';
+
+/** What we store in `changes.diff`. */
+export type StoredDiff = {
+  /** Meaningful changes: the ones alerts are about. */
+  blocks: BlockChange[];
+  /** Changes in blocks that churn on almost every crawl: kept, never alerted on. */
+  suppressed: BlockChange[];
+};
+
+export type DetectOptions = {
+  /** Normalizer to use (per-watch ignore rules plug in here). Defaults to `normalize`. */
+  normalizeFn?: (markdown: string) => Normalized | Promise<Normalized>;
+};
+
+/**
+ * Compare a new snapshot with the previous one and store a `changes` row if
+ * the page changed in a way worth alerting on. Returns that row, or null.
+ *
+ * 1. Same normalized hash: no change (fast path, no diffing).
+ * 2. Otherwise diff the blocks.
+ * 3. Update the watch's churn history; drop changes in noisy blocks.
+ * 4. Store a row only if meaningful changes remain.
+ */
+export async function detectAndStoreChange(
+  db: DbOrTx,
+  previous: Snapshot | null,
+  current: Snapshot,
+  opts: DetectOptions = {},
+): Promise<Change | null> {
+  if (!previous) return null; // first snapshot is the baseline
+
+  if (previous.contentHash === current.contentHash) {
+    await recordComparison(db, current.watchId, []);
+    return null;
+  }
+
+  const norm = opts.normalizeFn ?? normalize;
+  const diff = diffNormalized(
+    await norm(previous.contentMarkdown),
+    await norm(current.contentMarkdown),
+  );
+  const noisy = await recordComparison(
+    db,
+    current.watchId,
+    diff.blocks.map((b) => b.key),
+  );
+  const meaningful = diff.blocks.filter((b) => !noisy.has(b.key));
+  const suppressed = diff.blocks.filter((b) => noisy.has(b.key));
+  if (meaningful.length === 0) return null;
+
+  const stored: StoredDiff = { blocks: meaningful, suppressed };
+  const [row] = await db
+    .insert(changes)
+    .values({
+      watchId: current.watchId,
+      fromSnapshotId: previous.id,
+      toSnapshotId: current.id,
+      summary: summarize(meaningful),
+      diff: stored,
+    })
+    .returning();
+  return row!;
+}

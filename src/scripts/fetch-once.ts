@@ -15,12 +15,13 @@ const fetcher = new ContextDevFetcher({ apiKey: config.CONTEXTDEV_API_KEY });
 
 console.warn('This makes a REAL Context.dev API call and uses credits (about 1 per fetch).');
 try {
-  const snapshot = await takeSnapshot(db, fetcher, watchId);
+  const { snapshot, change } = await takeSnapshot(db, fetcher, watchId);
   console.log(`Saved snapshot ${snapshot.id}`);
   console.log(`  markdown: ${snapshot.contentMarkdown.length} chars`);
   console.log(`  sha256:   ${snapshot.contentHash}`);
   console.log(`  latency:  ${snapshot.latencyMs} ms`);
   console.log(`  credits:  ${snapshot.creditsUsed ?? 'not reported'}`);
+  console.log(`  change:   ${change ? change.summary : 'none'}`);
 } catch (err) {
   console.error(`fetch-once failed: ${err instanceof Error ? err.message : String(err)}`);
   process.exitCode = 1;

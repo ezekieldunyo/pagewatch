@@ -6,6 +6,7 @@ export function createTestDb() {
   const handle = createDb(TEST_DATABASE_URL);
   return {
     ...handle,
-    reset: () => handle.db.execute(sql`truncate table changes, snapshots, watches cascade`),
+    reset: () =>
+      handle.db.execute(sql`truncate table changes, snapshots, watch_noise, watches cascade`),
   };
 }

@@ -6,6 +6,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uuid,
@@ -68,8 +69,26 @@ export const changes = pgTable(
   (t) => [index('changes_watch_detected_idx').on(t.watchId, t.detectedAt.desc())],
 );
 
+/**
+ * Per-watch churn history: which block positions keep changing. `history` is
+ * a bitmask of the last 5 comparisons (bit 0 = latest), 1 = this block changed.
+ */
+export const watchNoise = pgTable(
+  'watch_noise',
+  {
+    watchId: uuid('watch_id')
+      .notNull()
+      .references(() => watches.id, { onDelete: 'cascade' }),
+    blockKey: text('block_key').notNull(),
+    history: integer('history').notNull().default(0),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.watchId, t.blockKey] })],
+);
+
 export type Watch = typeof watches.$inferSelect;
 export type NewWatch = typeof watches.$inferInsert;
 export type Snapshot = typeof snapshots.$inferSelect;
 export type NewSnapshot = typeof snapshots.$inferInsert;
 export type Change = typeof changes.$inferSelect;
+export type WatchNoise = typeof watchNoise.$inferSelect;

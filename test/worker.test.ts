@@ -85,7 +85,7 @@ describe('crawl processor', () => {
       log: quiet,
     });
     const result = await process(fakeJob(w.id));
-    expect(result).toEqual({ snapshotId: expect.any(String) });
+    expect(result).toEqual({ snapshotId: expect.any(String), changeId: null });
     expect((await watchRow(w.id)).lastStatus).toBe('ok');
   });
 

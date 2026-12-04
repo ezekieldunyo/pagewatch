@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { desc, eq } from 'drizzle-orm';
 import type { PageFetcher } from '../contextdev/client.js';
 import type { Db } from '../db/client.js';
-import { snapshots, watches, type Snapshot } from '../db/schema.js';
+import { snapshots, watches, type Change, type Snapshot } from '../db/schema.js';
 import { normalize } from '../diff/normalize.js';
+import { detectAndStoreChange } from './changes.js';
 
 export class WatchNotFound extends Error {
   constructor(readonly watchId: string) {
@@ -21,17 +22,34 @@ export function snapshotHash(markdown: string): string {
   return contentHash(normalize(markdown).text);
 }
 
+export type CrawlOutcome = {
+  snapshot: Snapshot;
+  /** The meaningful change since the previous snapshot, if any. */
+  change: Change | null;
+};
+
 /**
- * Fetch a watch's page once, store a snapshot and mark the watch `ok`.
+ * Fetch a watch's page once, store a snapshot, detect changes against the
+ * previous snapshot and mark the watch `ok`, all in one transaction.
  * On failure it throws and leaves the watch untouched, so a queue can retry
  * before deciding the failure is final (see `recordCrawlFailure`).
  */
-export async function crawlWatch(db: Db, fetcher: PageFetcher, watchId: string): Promise<Snapshot> {
+export async function crawlWatch(
+  db: Db,
+  fetcher: PageFetcher,
+  watchId: string,
+): Promise<CrawlOutcome> {
   const [watch] = await db.select().from(watches).where(eq(watches.id, watchId));
   if (!watch) throw new WatchNotFound(watchId);
 
   const result = await fetcher.fetchPage(watch.url);
   return db.transaction(async (tx) => {
+    const [previous] = await tx
+      .select()
+      .from(snapshots)
+      .where(eq(snapshots.watchId, watchId))
+      .orderBy(desc(snapshots.fetchedAt))
+      .limit(1);
     const [snapshot] = await tx
       .insert(snapshots)
       .values({
@@ -47,7 +65,8 @@ export async function crawlWatch(db: Db, fetcher: PageFetcher, watchId: string):
       .update(watches)
       .set({ lastCheckedAt: snapshot!.fetchedAt, lastStatus: 'ok', lastError: null })
       .where(eq(watches.id, watchId));
-    return snapshot!;
+    const change = await detectAndStoreChange(tx, previous ?? null, snapshot!);
+    return { snapshot: snapshot!, change };
   });
 }
 
@@ -71,7 +90,7 @@ export async function takeSnapshot(
   db: Db,
   fetcher: PageFetcher,
   watchId: string,
-): Promise<Snapshot> {
+): Promise<CrawlOutcome> {
   try {
     return await crawlWatch(db, fetcher, watchId);
   } catch (err) {

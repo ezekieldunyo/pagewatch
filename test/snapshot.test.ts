@@ -25,7 +25,8 @@ describe('takeSnapshot', () => {
     const watch = await insertWatch('https://example.com/');
     const fetcher = new FakeFetcher();
 
-    const snap = await takeSnapshot(db, fetcher, watch.id);
+    const { snapshot: snap, change } = await takeSnapshot(db, fetcher, watch.id);
+    expect(change).toBeNull(); // first snapshot is the baseline
 
     expect(fetcher.calls).toEqual(['https://example.com/']);
     expect(snap.contentMarkdown).toMatch(/Example Domain/);

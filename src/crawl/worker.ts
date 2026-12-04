@@ -17,7 +17,8 @@ const OUT_OF_CREDITS_PAUSE_MS = 60 * 60_000;
 /** When a job's host is busy, look again after this long (plus jitter). */
 const HOST_BUSY_DELAY_MS = 5_000;
 
-export type CrawlResult = { snapshotId: string } | { skipped: 'watch_deleted' };
+export type CrawlResult =
+  { snapshotId: string; changeId: string | null } | { skipped: 'watch_deleted' };
 
 export type CrawlWorkerDeps = {
   db: Db;
@@ -66,14 +67,15 @@ export function createCrawlProcessor(deps: CrawlWorkerDeps) {
     }
 
     try {
-      const snapshot = await crawlWatch(deps.db, deps.fetcher, watchId);
+      const { snapshot, change } = await crawlWatch(deps.db, deps.fetcher, watchId);
       // If the API didn't report a cost, assume 1 (the documented scrape price).
       await deps.credits?.record(snapshot.creditsUsed ?? 1);
       log.info(
         `crawl ${watchId}: snapshot ${snapshot.id}, ${snapshot.latencyMs} ms, ` +
-          `credits used: ${snapshot.creditsUsed ?? 'not reported'}`,
+          `credits used: ${snapshot.creditsUsed ?? 'not reported'}, ` +
+          (change ? `CHANGED: ${change.summary}` : 'no meaningful change'),
       );
-      return { snapshotId: snapshot.id };
+      return { snapshotId: snapshot.id, changeId: change?.id ?? null };
     } catch (err) {
       if (err instanceof WatchNotFound) {
         // Deleted while queued. Nothing to mark, nothing to retry.

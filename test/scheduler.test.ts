@@ -169,7 +169,7 @@ describe('crawl processor with a host limit', () => {
 
     // Once the host is free, the job runs and releases its slot afterwards.
     await limiter.release('example.com', 'someone-else');
-    expect(await process(job, 'token')).toEqual({ snapshotId: expect.any(String) });
+    expect(await process(job, 'token')).toEqual({ snapshotId: expect.any(String), changeId: null });
     expect(await limiter.acquire('example.com', 'after')).toBe(true);
   });
 });

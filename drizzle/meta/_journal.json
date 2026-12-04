@@ -15,6 +15,13 @@
       "when": 1796359465531,
       "tag": "0001_add_last_enqueued_at",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796397531239,
+      "tag": "0002_watch_noise",
+      "breakpoints": true
     }
   ]
 }
