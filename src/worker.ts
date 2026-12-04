@@ -8,6 +8,7 @@ import { loadConfig } from './config.js';
 import { ContextDevFetcher } from './contextdev/client.js';
 import { CreditLedger } from './credits.js';
 import { HostLimiter } from './crawl/host-limit.js';
+import { sharedRegexRunner } from './diff/safe-regex.js';
 import { createCrawlWorker } from './crawl/worker.js';
 import { createDb } from './db/client.js';
 import { createBullConnection, createCrawlQueue } from './queue.js';
@@ -60,6 +61,7 @@ async function shutdown(signal: string) {
   // close() stops taking new jobs and waits for the active ones to finish.
   await worker.close();
   await queue.close();
+  await sharedRegexRunner().close();
   await closeDb();
   connection.disconnect();
   console.info('worker: stopped');

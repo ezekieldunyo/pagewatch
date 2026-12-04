@@ -3,18 +3,38 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Db } from '../db/client.js';
 import { snapshots, watches, type Watch } from '../db/schema.js';
+import { MAX_PATTERNS, validatePattern } from '../diff/safe-regex.js';
 import { assertSafeUrl, UnsafeUrlError, type UrlSafetyOptions } from '../security/url-safety.js';
 import { parseOrThrow } from './validation.js';
 
 // Shape check only. The SSRF guard (DNS + address ranges) runs in the handler.
 const HttpUrl = z.url({ protocol: /^https?$/, error: 'must be an http(s) URL' }).max(2048);
 
+const Label = z.string().trim().min(1).max(200);
+// Floor of 15 minutes protects the credit budget; ceiling is 30 days.
+const IntervalMinutes = z.number().int().min(15).max(43_200);
+// User regexes: length-capped and compiled here; run with a time limit (src/diff/safe-regex.ts).
+const IgnorePattern = z.string().superRefine((p, ctx) => {
+  const problem = validatePattern(p);
+  if (problem) ctx.addIssue({ code: 'custom', message: problem });
+});
+
 const CreateWatchBody = z.object({
   url: HttpUrl,
-  label: z.string().trim().min(1).max(200).optional(),
-  // Floor of 15 minutes protects the credit budget; ceiling is 30 days.
-  intervalMinutes: z.number().int().min(15).max(43_200).optional(),
+  label: Label.optional(),
+  intervalMinutes: IntervalMinutes.optional(),
+  ignorePatterns: z.array(IgnorePattern).max(MAX_PATTERNS).optional(),
 });
+
+const UpdateWatchBody = z
+  .object({
+    label: Label.nullable().optional(),
+    intervalMinutes: IntervalMinutes.optional(),
+    active: z.boolean().optional(),
+    ignorePatterns: z.array(IgnorePattern).max(MAX_PATTERNS).optional(),
+  })
+  .strict()
+  .refine((b) => Object.keys(b).length > 0, { message: 'nothing to update' });
 
 const IdParams = z.object({ id: z.uuid() });
 
@@ -35,6 +55,7 @@ function toDto(w: Omit<Watch, 'lastEnqueuedAt'> & { latestSnapshotAt: Date | nul
     lastCheckedAt: w.lastCheckedAt?.toISOString() ?? null,
     lastStatus: w.lastStatus,
     lastError: w.lastError,
+    ignorePatterns: w.ignorePatterns,
     latestSnapshotAt: w.latestSnapshotAt?.toISOString() ?? null,
   };
 }
@@ -56,6 +77,7 @@ export function registerWatchRoutes(
         lastCheckedAt: watches.lastCheckedAt,
         lastStatus: watches.lastStatus,
         lastError: watches.lastError,
+        ignorePatterns: watches.ignorePatterns,
         latestSnapshotAt,
       })
       .from(watches);
@@ -76,7 +98,12 @@ export function registerWatchRoutes(
     // Stored normalized (URL.href) so the same page isn't spelled two ways.
     const [created] = await db
       .insert(watches)
-      .values({ url: url.href, label: body.label, intervalMinutes: body.intervalMinutes })
+      .values({
+        url: url.href,
+        label: body.label,
+        intervalMinutes: body.intervalMinutes,
+        ignorePatterns: body.ignorePatterns,
+      })
       .returning();
     return reply.code(201).send(toDto({ ...created!, latestSnapshotAt: null }));
   });
@@ -91,6 +118,21 @@ export function registerWatchRoutes(
     const [row] = await selectWatch().where(eq(watches.id, id));
     if (!row) return reply.code(404).send({ error: 'not_found', message: 'Watch not found' });
     return toDto(row);
+  });
+
+  app.patch('/watches/:id', async (req, reply) => {
+    const { id } = parseOrThrow(IdParams, req.params);
+    const body = parseOrThrow(UpdateWatchBody, req.body);
+    const updated = await db
+      .update(watches)
+      .set(body)
+      .where(eq(watches.id, id))
+      .returning({ id: watches.id });
+    if (updated.length === 0) {
+      return reply.code(404).send({ error: 'not_found', message: 'Watch not found' });
+    }
+    const [row] = await selectWatch().where(eq(watches.id, id));
+    return toDto(row!);
   });
 
   app.delete('/watches/:id', async (req, reply) => {

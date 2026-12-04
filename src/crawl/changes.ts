@@ -13,9 +13,20 @@ export type StoredDiff = {
 };
 
 export type DetectOptions = {
-  /** Normalizer to use (per-watch ignore rules plug in here). Defaults to `normalize`. */
-  normalizeFn?: (markdown: string) => Normalized | Promise<Normalized>;
+  /**
+   * Normalizes both snapshots for comparison (per-watch ignore rules plug in
+   * here). Defaults to the standard pipeline without ignore patterns.
+   */
+  normalizePair?: (
+    previousMarkdown: string,
+    currentMarkdown: string,
+  ) => Promise<{ previous: Normalized; current: Normalized }>;
 };
+
+const defaultPair = async (previousMarkdown: string, currentMarkdown: string) => ({
+  previous: normalize(previousMarkdown),
+  current: normalize(currentMarkdown),
+});
 
 /**
  * Compare a new snapshot with the previous one and store a `changes` row if
@@ -39,11 +50,11 @@ export async function detectAndStoreChange(
     return null;
   }
 
-  const norm = opts.normalizeFn ?? normalize;
-  const diff = diffNormalized(
-    await norm(previous.contentMarkdown),
-    await norm(current.contentMarkdown),
+  const pair = await (opts.normalizePair ?? defaultPair)(
+    previous.contentMarkdown,
+    current.contentMarkdown,
   );
+  const diff = diffNormalized(pair.previous, pair.current);
   const noisy = await recordComparison(
     db,
     current.watchId,

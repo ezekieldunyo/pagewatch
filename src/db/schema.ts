@@ -26,6 +26,11 @@ export const watches = pgTable('watches', {
   lastEnqueuedAt: timestamp('last_enqueued_at', { withTimezone: true }),
   lastStatus: watchStatus('last_status'),
   lastError: text('last_error'),
+  /** Per-watch regexes; matching text is removed before comparing (see src/diff/safe-regex.ts). */
+  ignorePatterns: text('ignore_patterns')
+    .array()
+    .notNull()
+    .default(sql`'{}'::text[]`),
 });
 
 export const snapshots = pgTable(

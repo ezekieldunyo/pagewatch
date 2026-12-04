@@ -4,6 +4,8 @@ import type { PageFetcher } from '../contextdev/client.js';
 import type { Db } from '../db/client.js';
 import { snapshots, watches, type Change, type Snapshot } from '../db/schema.js';
 import { normalize } from '../diff/normalize.js';
+import { sharedRegexRunner, type RegexRunner } from '../diff/safe-regex.js';
+import { normalizeForWatch, normalizePairForWatch } from '../diff/watch-normalize.js';
 import { detectAndStoreChange } from './changes.js';
 
 export class WatchNotFound extends Error {
@@ -17,10 +19,14 @@ export function contentHash(normalizedText: string): string {
   return createHash('sha256').update(normalizedText, 'utf8').digest('hex');
 }
 
-/** Hash of a snapshot's normalized content: equal hashes mean "no meaningful change". */
+/** Hash of a snapshot's normalized content (no ignore patterns). */
 export function snapshotHash(markdown: string): string {
   return contentHash(normalize(markdown).text);
 }
+
+/** Shown on the watch when its ignore patterns had to be skipped. */
+export const IGNORE_SKIPPED_WARNING =
+  'Warning: ignore patterns took too long and were skipped for this check. Simplify them.';
 
 export type CrawlOutcome = {
   snapshot: Snapshot;
@@ -38,11 +44,16 @@ export async function crawlWatch(
   db: Db,
   fetcher: PageFetcher,
   watchId: string,
+  runner: RegexRunner = sharedRegexRunner(),
 ): Promise<CrawlOutcome> {
   const [watch] = await db.select().from(watches).where(eq(watches.id, watchId));
   if (!watch) throw new WatchNotFound(watchId);
 
   const result = await fetcher.fetchPage(watch.url);
+  const patterns = watch.ignorePatterns;
+  const current = await normalizeForWatch(result.markdown, patterns, runner);
+  let ignoreSkipped = current.ignoreSkipped;
+
   return db.transaction(async (tx) => {
     const [previous] = await tx
       .select()
@@ -55,17 +66,28 @@ export async function crawlWatch(
       .values({
         watchId,
         contentMarkdown: result.markdown,
-        contentHash: snapshotHash(result.markdown),
+        contentHash: contentHash(current.normalized.text),
         rawResponse: result.raw,
         latencyMs: result.latencyMs,
         creditsUsed: result.creditsUsed,
       })
       .returning();
+    const change = await detectAndStoreChange(tx, previous ?? null, snapshot!, {
+      normalizePair: async (prevMd, curMd) => {
+        const pair = await normalizePairForWatch(prevMd, curMd, patterns, runner);
+        ignoreSkipped ||= pair.ignoreSkipped;
+        return pair;
+      },
+    });
     await tx
       .update(watches)
-      .set({ lastCheckedAt: snapshot!.fetchedAt, lastStatus: 'ok', lastError: null })
+      .set({
+        lastCheckedAt: snapshot!.fetchedAt,
+        lastStatus: 'ok',
+        // A slow ignore pattern doesn't fail the check, but the user should know.
+        lastError: ignoreSkipped ? IGNORE_SKIPPED_WARNING : null,
+      })
       .where(eq(watches.id, watchId));
-    const change = await detectAndStoreChange(tx, previous ?? null, snapshot!);
     return { snapshot: snapshot!, change };
   });
 }

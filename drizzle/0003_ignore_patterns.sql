@@ -1,0 +1,1 @@
+ALTER TABLE "watches" ADD COLUMN "ignore_patterns" text[] DEFAULT '{}'::text[] NOT NULL;
