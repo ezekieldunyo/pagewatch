@@ -7,6 +7,8 @@
 import { createDeliveryWorker } from './alerts/deliver.js';
 import { destinationUrlSafety } from './alerts/destinations.js';
 import { createDeliverQueue, startSweeper } from './alerts/outbox.js';
+import { createSmtpTransport, EmailChannel } from './alerts/email.js';
+import { SlackChannel } from './alerts/slack.js';
 import { WebhookChannel } from './alerts/webhook.js';
 import { loadConfig } from './config.js';
 import { ContextDevFetcher } from './contextdev/client.js';
@@ -54,16 +56,25 @@ console.info(
     `daily budget ${config.DAILY_CREDIT_BUDGET} credits)`,
 );
 
-// Alerts: sends outbox rows (webhooks for now).
+// Alerts: sends outbox rows to webhooks, Slack and email.
 if (config.DEV_ALLOW_PRIVATE_DESTINATIONS) {
   console.warn(
     'worker: DEV_ALLOW_PRIVATE_DESTINATIONS is on: alerts may go to localhost and private ' +
       'addresses. Never use this in production.',
   );
 }
+const smtp = createSmtpTransport(config.SMTP_URL);
 const urlSafety = destinationUrlSafety(config.DEV_ALLOW_PRIVATE_DESTINATIONS);
 const deliveryWorker = createDeliveryWorker(
-  { db, publicUrl: config.PUBLIC_URL, channels: { webhook: new WebhookChannel({ urlSafety }) } },
+  {
+    db,
+    publicUrl: config.PUBLIC_URL,
+    channels: {
+      webhook: new WebhookChannel({ urlSafety }),
+      slack: new SlackChannel(),
+      email: new EmailChannel(smtp, config.EMAIL_FROM),
+    },
+  },
   { connection, concurrency: config.DELIVERY_CONCURRENCY },
 );
 deliveryWorker.on('error', (err) => console.error('delivery worker error:', err));
@@ -84,6 +95,7 @@ async function shutdown(signal: string) {
   // close() stops taking new jobs and waits for the active ones to finish.
   await worker.close();
   await deliveryWorker.close();
+  smtp.close();
   await queue.close();
   await deliverQueue.close();
   await sharedRegexRunner().close();

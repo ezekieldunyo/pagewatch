@@ -27,6 +27,19 @@ services:
       timeout: 3s
       retries: 10
 
+  # Development mail catcher: email alerts land here instead of real inboxes.
+  # SMTP on :1025, web UI on http://localhost:8025.
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - '${MAILPIT_SMTP_PORT:-1025}:1025'
+      - '${MAILPIT_UI_PORT:-8025}:8025'
+    healthcheck:
+      test: ['CMD', '/mailpit', 'readyz']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
 volumes:
   pg-data:
   redis-data:

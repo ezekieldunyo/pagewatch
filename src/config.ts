@@ -19,6 +19,10 @@ const EnvSchema = z.object({
   PUBLIC_URL: z.url({ protocol: /^https?$/ }).default('http://localhost:3000'),
   // Alert deliveries one worker process sends at once.
   DELIVERY_CONCURRENCY: z.coerce.number().int().min(1).max(100).default(5),
+  // SMTP server for email alerts. Defaults to Mailpit from docker-compose.
+  SMTP_URL: z.url({ protocol: /^smtps?$/ }).default('smtp://localhost:1025'),
+  // From address for email alerts.
+  EMAIL_FROM: z.string().min(3).max(320).default('Pagewatch <pagewatch@localhost>'),
   // DEV ONLY: let alert destinations use localhost, private addresses and any port.
   DEV_ALLOW_PRIVATE_DESTINATIONS: z.stringbool().default(false),
 });
