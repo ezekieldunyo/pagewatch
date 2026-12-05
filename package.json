@@ -8,6 +8,7 @@
   "engines": {
     "node": ">=22"
   },
+  "packageManager": "pnpm@12.26.0",
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "dev:web": "vite --config web/vite.config.ts",
