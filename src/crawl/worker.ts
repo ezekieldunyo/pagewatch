@@ -9,7 +9,12 @@ import type { Db } from '../db/client.js';
 import { watches } from '../db/schema.js';
 import { CRAWL_QUEUE, type CrawlJobData } from '../queue.js';
 import type { HostLimiter } from './host-limit.js';
-import { crawlWatch, recordCrawlFailure, WatchNotFound } from './snapshot.js';
+import {
+  crawlWatch,
+  DemoWatchNotCrawlable,
+  recordCrawlFailure,
+  WatchNotFound,
+} from './snapshot.js';
 
 /** Wait this long after a 429 that came without a Retry-After header. */
 const DEFAULT_RATE_LIMIT_MS = 60_000;
@@ -19,7 +24,7 @@ const OUT_OF_CREDITS_PAUSE_MS = 60 * 60_000;
 const HOST_BUSY_DELAY_MS = 5_000;
 
 export type CrawlResult =
-  { snapshotId: string; changeId: string | null } | { skipped: 'watch_deleted' };
+  { snapshotId: string; changeId: string | null } | { skipped: 'watch_deleted' | 'demo_watch' };
 
 export type CrawlWorkerDeps = {
   db: Db;
@@ -92,6 +97,10 @@ export function createCrawlProcessor(deps: CrawlWorkerDeps) {
       if (err instanceof WatchNotFound) {
         // Deleted while queued. Nothing to mark, nothing to retry.
         return { skipped: 'watch_deleted' };
+      }
+      if (err instanceof DemoWatchNotCrawlable) {
+        log.warn(`crawl ${watchId}: demo watch, skipped (no API call made)`);
+        return { skipped: 'demo_watch' };
       }
       if (err instanceof RateLimited) {
         const ms = err.retryAfterSeconds ? err.retryAfterSeconds * 1000 : DEFAULT_RATE_LIMIT_MS;

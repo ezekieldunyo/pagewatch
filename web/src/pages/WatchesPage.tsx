@@ -143,7 +143,11 @@ function WatchRow({ w }: { w: WatchDto }) {
             <span className="truncate text-sm font-medium text-slate-900">
               {w.label ?? hostOf(w.url)}
             </span>
-            {!w.active && <Badge color="slate">Paused</Badge>}
+            {w.isDemo ? (
+              <Badge color="amber">Demo</Badge>
+            ) : (
+              !w.active && <Badge color="slate">Paused</Badge>
+            )}
           </div>
           <div className="truncate text-xs text-slate-500">{w.url}</div>
         </div>

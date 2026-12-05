@@ -19,8 +19,8 @@ import { sealDestination } from '../alerts/destination-secrets.js';
 import { generateSecret } from '../alerts/signing.js';
 import { loadFixtures } from '../contextdev/fixtures.js';
 import { parseScrapeResponse } from '../contextdev/parse.js';
-import type { FetchResult, PageFetcher } from '../contextdev/types.js';
-import { crawlWatch } from '../crawl/snapshot.js';
+import type { FetchResult } from '../contextdev/types.js';
+import { storeFetchResult } from '../crawl/snapshot.js';
 import type { Db } from '../db/client.js';
 import { changes, deliveries, destinations, snapshots, watches, watchNoise } from '../db/schema.js';
 import type { SecretBox } from '../security/secret-box.js';
@@ -203,14 +203,12 @@ function buildPlan(): DemoWatch[] {
 
 // --- seeding ---------------------------------------------------------------------
 
-/** Serves the planned versions in order, like Context.dev would over time. */
-class ScriptedFetcher implements PageFetcher {
-  private i = 0;
-  constructor(private readonly versions: Version[]) {}
-  async fetchPage(): Promise<FetchResult> {
-    const v = this.versions[this.i++]!;
-    return { markdown: v.markdown, raw: { demo: true }, latencyMs: v.latencyMs, creditsUsed: 1 };
-  }
+/**
+ * A planned version as if Context.dev had returned it. Demo data never goes
+ * through a fetcher: it is stored directly, so no code path here can call the API.
+ */
+function scriptedResult(v: Version): FetchResult {
+  return { markdown: v.markdown, raw: { demo: true }, latencyMs: v.latencyMs, creditsUsed: 0 };
 }
 
 async function removeOldDemo(db: Db, urls: string[]) {
@@ -226,6 +224,9 @@ async function seedWatch(db: Db, demo: DemoWatch): Promise<string[]> {
       label: demo.label,
       intervalMinutes: demo.intervalMinutes,
       ignorePatterns: demo.ignorePatterns ?? [],
+      // Never crawled: inactive, and flagged so nothing can re-activate or fetch it.
+      active: false,
+      isDemo: true,
     })
     .returning();
   const watchId = w!.id;
@@ -236,11 +237,10 @@ async function seedWatch(db: Db, demo: DemoWatch): Promise<string[]> {
       .values(demo.noisyBlocks.map((blockKey) => ({ watchId, blockKey, history: 0b1111 })));
   }
 
-  const fetcher = new ScriptedFetcher(demo.versions);
   const changeIds: string[] = [];
   for (const v of demo.versions) {
     const at = new Date(now - v.hoursAgo * HOUR);
-    const { snapshot, change } = await crawlWatch(db, fetcher, watchId);
+    const { snapshot, change } = await storeFetchResult(db, w!, scriptedResult(v));
     await db.update(snapshots).set({ fetchedAt: at }).where(eq(snapshots.id, snapshot.id));
     if (change) {
       await db.update(changes).set({ detectedAt: at }).where(eq(changes.id, change.id));

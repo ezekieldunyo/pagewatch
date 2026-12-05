@@ -68,9 +68,10 @@ The worker checks every minute for due watches and fetches them through
 Context.dev, so **it spends real credits** (about 1 per fetch). It stays
 within the free plan by default: 2 requests at once, 10 per minute, 1 at a
 time per site, and at most `DAILY_CREDIT_BUDGET` (default 30) credits per UTC
-day. The dashboard header and `GET /health` show today's credit use. Don't
-run the worker on a database seeded with `pnpm seed:demo`: it would crawl the
-demo URLs for real.
+day. The dashboard header and `GET /health` show today's credit use. Watches
+created by `pnpm seed:demo` are paused and flagged as demo data: the
+scheduler, the worker and "check now" all refuse them, so they never cost
+credits.
 
 ### Dashboard and API access
 

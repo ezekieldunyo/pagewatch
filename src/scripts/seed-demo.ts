@@ -22,7 +22,7 @@ try {
     [
       `Seeded ${watchIds.length} demo watches with ${changeIds.length} changes (0 Context.dev credits used).`,
       'Run `pnpm dev` + `pnpm dev:web` (or `pnpm build && pnpm start`) and open the dashboard.',
-      "Don't run `pnpm worker` on this database: it would crawl the demo URLs for real.",
+      'Demo watches are paused and flagged as demo data: the worker never crawls them.',
     ].join('\n'),
   );
 } finally {

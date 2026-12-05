@@ -46,6 +46,8 @@ export const WatchSchema = z.object({
   latestSnapshotAt: isoDate.nullable(),
   /** Meaningful changes detected in the last 7 days. */
   changesLast7Days: z.number().int(),
+  /** Seeded demo data: never crawled. */
+  isDemo: z.boolean(),
 });
 export type WatchDto = z.infer<typeof WatchSchema>;
 export const WatchListSchema = z.object({ watches: z.array(WatchSchema) });

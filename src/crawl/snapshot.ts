@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { desc, eq } from 'drizzle-orm';
 import type { PageFetcher } from '../contextdev/client.js';
 import type { Db } from '../db/client.js';
-import { snapshots, watches, type Change, type Snapshot } from '../db/schema.js';
+import { snapshots, watches, type Change, type Snapshot, type Watch } from '../db/schema.js';
+import type { FetchResult } from '../contextdev/types.js';
 import { normalize } from '../diff/normalize.js';
 import { sharedRegexRunner, type RegexRunner } from '../diff/safe-regex.js';
 import { normalizeForWatch, normalizePairForWatch } from '../diff/watch-normalize.js';
@@ -11,6 +12,14 @@ import { detectAndStoreChange } from './changes.js';
 export class WatchNotFound extends Error {
   constructor(readonly watchId: string) {
     super(`Watch ${watchId} not found`);
+  }
+}
+
+/** Thrown for watches created by `pnpm seed:demo`: they must never be fetched. */
+export class DemoWatchNotCrawlable extends Error {
+  constructor(readonly watchId: string) {
+    super(`Watch ${watchId} is demo data and is never crawled`);
+    this.name = 'DemoWatchNotCrawlable';
   }
 }
 
@@ -48,8 +57,26 @@ export async function crawlWatch(
 ): Promise<CrawlOutcome> {
   const [watch] = await db.select().from(watches).where(eq(watches.id, watchId));
   if (!watch) throw new WatchNotFound(watchId);
+  // Last line of defence for demo data: checked before any API call.
+  if (watch.isDemo) throw new DemoWatchNotCrawlable(watchId);
 
   const result = await fetcher.fetchPage(watch.url);
+  return storeFetchResult(db, watch, result, runner);
+}
+
+/**
+ * Store an already-fetched page as a snapshot, detect changes against the
+ * previous one and mark the watch `ok`, in one transaction. Makes no API
+ * calls. `crawlWatch` uses it after fetching; `pnpm seed:demo` uses it
+ * directly with scripted page versions.
+ */
+export async function storeFetchResult(
+  db: Db,
+  watch: Watch,
+  result: FetchResult,
+  runner: RegexRunner = sharedRegexRunner(),
+): Promise<CrawlOutcome> {
+  const watchId = watch.id;
   const patterns = watch.ignorePatterns;
   const current = await normalizeForWatch(result.markdown, patterns, runner);
   let ignoreSkipped = current.ignoreSkipped;
@@ -116,7 +143,9 @@ export async function takeSnapshot(
   try {
     return await crawlWatch(db, fetcher, watchId);
   } catch (err) {
-    if (!(err instanceof WatchNotFound)) await recordCrawlFailure(db, watchId, err);
+    if (!(err instanceof WatchNotFound) && !(err instanceof DemoWatchNotCrawlable)) {
+      await recordCrawlFailure(db, watchId, err);
+    }
     throw err;
   }
 }

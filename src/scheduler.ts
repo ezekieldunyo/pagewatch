@@ -70,6 +70,8 @@ export async function schedulerTick(deps: SchedulerDeps, now = new Date()): Prom
       .where(
         and(
           eq(watches.active, true),
+          // Demo watches point at fictional pages: never crawl them, even if active.
+          eq(watches.isDemo, false),
           intervalElapsed(watches.lastCheckedAt),
           intervalElapsed(watches.lastEnqueuedAt),
         ),

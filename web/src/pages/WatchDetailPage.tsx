@@ -72,8 +72,14 @@ function CheckNow({ watch }: { watch: WatchDto }) {
         variant="primary"
         onClick={() => check.mutate()}
         busy={check.isPending || waiting}
-        disabled={!watch.active}
-        title={watch.active ? undefined : 'Resume the watch to check it'}
+        disabled={!watch.active || watch.isDemo}
+        title={
+          watch.isDemo
+            ? 'Demo watches are never checked'
+            : watch.active
+              ? undefined
+              : 'Resume the watch to check it'
+        }
       >
         {waiting ? 'Checking…' : 'Check now'}
       </Button>
@@ -317,7 +323,11 @@ export function WatchDetailPage() {
             <h1 className="truncate text-xl font-semibold tracking-tight">
               {watch.label ?? hostOf(watch.url)}
             </h1>
-            {!watch.active && <Badge color="slate">Paused</Badge>}
+            {watch.isDemo ? (
+              <Badge color="amber">Demo</Badge>
+            ) : (
+              !watch.active && <Badge color="slate">Paused</Badge>
+            )}
           </div>
           <p className="mt-1 text-sm text-slate-500">
             <SafeExternalLink url={watch.url} />
@@ -340,7 +350,12 @@ export function WatchDetailPage() {
           <Card>
             <CardHeader title="Settings" />
             <div className="flex flex-wrap gap-2 px-4 py-3">
-              <Button busy={toggle.isPending} onClick={() => toggle.mutate(!watch.active)}>
+              <Button
+                busy={toggle.isPending}
+                disabled={watch.isDemo && !watch.active}
+                title={watch.isDemo ? 'Demo watches are never checked' : undefined}
+                onClick={() => toggle.mutate(!watch.active)}
+              >
                 {watch.active ? 'Pause watching' : 'Resume watching'}
               </Button>
               <Button

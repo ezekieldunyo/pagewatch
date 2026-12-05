@@ -42,6 +42,11 @@ const UpdateWatchBody = z
 
 const IdParams = z.object({ id: z.uuid() });
 
+const DEMO_REFUSAL = {
+  error: 'demo_watch',
+  message: 'Demo watches point at fictional pages and are never crawled.',
+};
+
 // Explicit aliases: drizzle renders bare column names inside sql`` in a
 // single-table select, so `id` would resolve to snapshots.id here.
 const latestSnapshotAt = sql<Date | null>`(
@@ -72,6 +77,7 @@ function toDto(w: WatchRow): WatchDto {
     ignorePatterns: w.ignorePatterns,
     latestSnapshotAt: w.latestSnapshotAt?.toISOString() ?? null,
     changesLast7Days: w.changesLast7Days,
+    isDemo: w.isDemo,
   };
 }
 
@@ -99,6 +105,7 @@ export function registerWatchRoutes(app: FastifyInstance, deps: WatchRouteDeps):
         lastStatus: watches.lastStatus,
         lastError: watches.lastError,
         ignorePatterns: watches.ignorePatterns,
+        isDemo: watches.isDemo,
         latestSnapshotAt,
         changesLast7Days,
       })
@@ -147,6 +154,13 @@ export function registerWatchRoutes(app: FastifyInstance, deps: WatchRouteDeps):
   app.patch('/watches/:id', async (req, reply) => {
     const { id } = parseOrThrow(IdParams, req.params);
     const body = parseOrThrow(UpdateWatchBody, req.body);
+    if (body.active === true) {
+      const [w] = await db
+        .select({ isDemo: watches.isDemo })
+        .from(watches)
+        .where(eq(watches.id, id));
+      if (w?.isDemo) return reply.code(409).send(DEMO_REFUSAL);
+    }
     const updated = await db
       .update(watches)
       .set(body)
@@ -181,8 +195,12 @@ export function registerWatchRoutes(app: FastifyInstance, deps: WatchRouteDeps):
     { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
     async (req, reply) => {
       const { id } = parseOrThrow(IdParams, req.params);
-      const [w] = await db.select({ id: watches.id }).from(watches).where(eq(watches.id, id));
+      const [w] = await db
+        .select({ id: watches.id, isDemo: watches.isDemo })
+        .from(watches)
+        .where(eq(watches.id, id));
       if (!w) return reply.code(404).send({ error: 'not_found', message: 'Watch not found' });
+      if (w.isDemo) return reply.code(409).send(DEMO_REFUSAL);
       if (!deps.crawlQueue) {
         return reply
           .code(501)

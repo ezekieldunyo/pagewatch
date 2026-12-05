@@ -32,6 +32,11 @@ export const watches = pgTable('watches', {
     .array()
     .notNull()
     .default(sql`'{}'::text[]`),
+  /**
+   * Created by `pnpm seed:demo`. Never crawled: the scheduler skips it,
+   * crawlWatch refuses it, and the API won't activate or check it.
+   */
+  isDemo: boolean('is_demo').notNull().default(false),
 });
 
 export const snapshots = pgTable(
