@@ -58,4 +58,15 @@ describe('parseConfig', () => {
       );
     }
   });
+
+  it('refuses DEV_ALLOW_PRIVATE_DESTINATIONS in production', () => {
+    expect(() =>
+      parseConfig({ ...valid, NODE_ENV: 'production', DEV_ALLOW_PRIVATE_DESTINATIONS: 'true' }),
+    ).toThrowError(/DEV_ALLOW_PRIVATE_DESTINATIONS: must not be true when NODE_ENV=production/);
+    expect(
+      parseConfig({ ...valid, NODE_ENV: 'development', DEV_ALLOW_PRIVATE_DESTINATIONS: 'true' })
+        .DEV_ALLOW_PRIVATE_DESTINATIONS,
+    ).toBe(true);
+    expect(parseConfig({ ...valid, NODE_ENV: 'production' }).NODE_ENV).toBe('production');
+  });
 });
