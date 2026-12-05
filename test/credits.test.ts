@@ -5,7 +5,7 @@ import { watches } from '../src/db/schema.js';
 import { createBullConnection, createCrawlQueue } from '../src/queue.js';
 import { schedulerTick } from '../src/scheduler.js';
 import { TEST_REDIS_URL } from './env.js';
-import { createTestDb } from './helpers.js';
+import { createTestDb, testSecrets } from './helpers.js';
 
 const PREFIX = 'pagewatch-test';
 const KEY_PREFIX = 'pagewatch-test:credits:';
@@ -104,7 +104,7 @@ describe('GET /health with a credit ledger', () => {
   it("reports today's credit use and remaining budget", async () => {
     const credits = ledger(50, () => new Date());
     await credits.record(3);
-    const app = buildApp({ db, redis: connection, credits });
+    const app = buildApp({ db, secrets: testSecrets, redis: connection, credits });
     try {
       const res = await app.inject({ method: 'GET', url: '/health' });
       expect(res.statusCode).toBe(200);

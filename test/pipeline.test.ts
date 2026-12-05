@@ -9,7 +9,7 @@ import { snapshots, watches } from '../src/db/schema.js';
 import { createBullConnection, createCrawlQueue } from '../src/queue.js';
 import { schedulerTick } from '../src/scheduler.js';
 import { TEST_REDIS_URL } from './env.js';
-import { createTestDb } from './helpers.js';
+import { createTestDb, testSecrets } from './helpers.js';
 
 // End to end, minus the real API: POST /watches -> scheduler tick -> BullMQ
 // worker with FakeFetcher -> snapshot row, watch marked ok, credits counted.
@@ -39,7 +39,7 @@ afterAll(async () => {
 
 describe('crawl pipeline', () => {
   it('creates a watch, schedules it, crawls it and stores a snapshot', async () => {
-    const app = buildApp({ db, redis: connection, urlSafety, credits });
+    const app = buildApp({ db, secrets: testSecrets, redis: connection, urlSafety, credits });
     const created = await app.inject({
       method: 'POST',
       url: '/watches',

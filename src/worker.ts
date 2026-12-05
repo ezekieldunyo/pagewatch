@@ -5,6 +5,7 @@
  * Real API calls: every job uses credits (about 1 per page).
  */
 import { createDeliveryWorker } from './alerts/deliver.js';
+import { assertDestinationsSealed } from './alerts/destination-secrets.js';
 import { destinationUrlSafety } from './alerts/destinations.js';
 import { createDeliverQueue, startSweeper } from './alerts/outbox.js';
 import { createSmtpTransport, EmailChannel } from './alerts/email.js';
@@ -19,9 +20,12 @@ import { createCrawlWorker } from './crawl/worker.js';
 import { createDb } from './db/client.js';
 import { createBullConnection, createCrawlQueue } from './queue.js';
 import { startScheduler } from './scheduler.js';
+import { SecretBox } from './security/secret-box.js';
 
 const config = loadConfig();
 const { db, close: closeDb } = createDb(config.DATABASE_URL);
+const secrets = SecretBox.fromBase64(config.SECRETS_ENCRYPTION_KEY);
+await assertDestinationsSealed(db);
 const connection = createBullConnection(config.REDIS_URL);
 const queue = createCrawlQueue(connection);
 const deliverQueue = createDeliverQueue(connection);
@@ -68,6 +72,7 @@ const urlSafety = destinationUrlSafety(config.DEV_ALLOW_PRIVATE_DESTINATIONS);
 const deliveryWorker = createDeliveryWorker(
   {
     db,
+    secrets,
     publicUrl: config.PUBLIC_URL,
     channels: {
       webhook: new WebhookChannel({ urlSafety }),

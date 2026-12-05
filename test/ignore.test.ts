@@ -7,11 +7,11 @@ import { changes, watches } from '../src/db/schema.js';
 import { RegexRunner } from '../src/diff/safe-regex.js';
 import { createRedis } from '../src/redis.js';
 import { TEST_REDIS_URL } from './env.js';
-import { createTestDb } from './helpers.js';
+import { createTestDb, testSecrets } from './helpers.js';
 
 const { db, reset, close } = createTestDb();
 const redis = createRedis(TEST_REDIS_URL);
-const app = buildApp({ db, redis });
+const app = buildApp({ db, secrets: testSecrets, redis });
 const runner = new RegexRunner(100);
 
 beforeEach(async () => {

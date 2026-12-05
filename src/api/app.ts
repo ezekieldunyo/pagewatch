@@ -5,6 +5,7 @@ import type { Channels } from '../alerts/deliver.js';
 import type { DeliverJobData } from '../alerts/outbox.js';
 import type { CreditLedger } from '../credits.js';
 import type { Db } from '../db/client.js';
+import type { SecretBox } from '../security/secret-box.js';
 import type { UrlSafetyOptions } from '../security/url-safety.js';
 import { registerAlertRoutes } from './alerts.js';
 import { registerHealthRoute } from './health.js';
@@ -14,6 +15,8 @@ import { registerWatchRoutes } from './watches.js';
 
 export type AppDeps = {
   db: Db;
+  /** Encrypts destination credentials at rest. */
+  secrets: SecretBox;
   redis: Redis;
   urlSafety?: UrlSafetyOptions;
   /** When set, GET /health reports today's credit use and remaining budget. */
@@ -51,6 +54,7 @@ export function buildApp(deps: AppDeps, opts: FastifyServerOptions = {}) {
   registerHistoryRoutes(app, deps.db);
   registerAlertRoutes(app, {
     db: deps.db,
+    secrets: deps.secrets,
     urlSafety: deps.destinationUrlSafety,
     channels: deps.channels,
     deliverQueue: deps.deliverQueue,

@@ -4,7 +4,7 @@ import { buildApp } from '../src/api/app.js';
 import { snapshots } from '../src/db/schema.js';
 import { createRedis } from '../src/redis.js';
 import { TEST_REDIS_URL } from './env.js';
-import { createTestDb } from './helpers.js';
+import { createTestDb, testSecrets } from './helpers.js';
 
 const testDb = createTestDb();
 const redis = createRedis(TEST_REDIS_URL);
@@ -17,7 +17,7 @@ const urlSafety = {
     throw new Error(`getaddrinfo ENOTFOUND ${host}`);
   },
 };
-const app = buildApp({ db: testDb.db, redis, urlSafety });
+const app = buildApp({ db: testDb.db, secrets: testSecrets, redis, urlSafety });
 
 beforeAll(async () => {
   await app.ready();
@@ -182,7 +182,7 @@ describe('GET /health', () => {
       lazyConnect: true,
     });
     deadRedis.on('error', () => {});
-    const sick = buildApp({ db: testDb.db, redis: deadRedis });
+    const sick = buildApp({ db: testDb.db, secrets: testSecrets, redis: deadRedis });
     try {
       const res = await sick.inject({ method: 'GET', url: '/health' });
       expect(res.statusCode).toBe(503);

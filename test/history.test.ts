@@ -6,11 +6,11 @@ import { crawlWatch } from '../src/crawl/snapshot.js';
 import { snapshots, watches } from '../src/db/schema.js';
 import { createRedis } from '../src/redis.js';
 import { TEST_REDIS_URL } from './env.js';
-import { createTestDb } from './helpers.js';
+import { createTestDb, testSecrets } from './helpers.js';
 
 const { db, reset, close } = createTestDb();
 const redis = createRedis(TEST_REDIS_URL);
-const app = buildApp({ db, redis });
+const app = buildApp({ db, secrets: testSecrets, redis });
 
 beforeEach(async () => {
   await reset();

@@ -1,7 +1,9 @@
 import { existsSync } from 'node:fs';
 import { z } from 'zod';
+import { parseKey } from './security/secret-box.js';
 
 const EnvSchema = z.object({
+  NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   REDIS_URL: z.url({ protocol: /^rediss?$/ }),
   CONTEXTDEV_API_KEY: z.string().min(1),
@@ -25,6 +27,12 @@ const EnvSchema = z.object({
   EMAIL_FROM: z.string().min(3).max(320).default('Pagewatch <pagewatch@localhost>'),
   // DEV ONLY: let alert destinations use localhost, private addresses and any port.
   DEV_ALLOW_PRIVATE_DESTINATIONS: z.stringbool().default(false),
+  // AES-256-GCM key for webhook secrets and Slack URLs at rest: 32 bytes, base64.
+  SECRETS_ENCRYPTION_KEY: z.string().refine((v) => parseKey(v) !== null, {
+    message:
+      'must be 32 random bytes, base64-encoded. Generate one with: ' +
+      `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`,
+  }),
 });
 
 export type Config = z.infer<typeof EnvSchema>;

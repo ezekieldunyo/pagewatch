@@ -19,6 +19,8 @@ import { eq } from 'drizzle-orm';
 import type { Redis } from 'ioredis';
 import type { Db } from '../db/client.js';
 import { changes, deliveries, destinations, watches, type Destination } from '../db/schema.js';
+import { SecretBoxError, type SecretBox } from '../security/secret-box.js';
+import { openDestination } from './destination-secrets.js';
 import type { AlertMessage, Channel, SendResult } from './message.js';
 import { truncateError } from './message.js';
 import { DELIVER_QUEUE, type DeliverJobData } from './outbox.js';
@@ -36,6 +38,8 @@ export type Channels = Record<Destination['type'], Channel>;
 
 export type DeliveryDeps = {
   db: Db;
+  /** Decrypts webhook secrets and Slack URLs. */
+  secrets: SecretBox;
   channels: Partial<Channels>;
   /** Base URL of this Pagewatch instance, for links to the diff. */
   publicUrl: string;
@@ -136,10 +140,20 @@ export async function processDelivery(
         },
       };
       try {
-        result = await channel.send(destination, message);
+        result = await channel.send(openDestination(deps.secrets, destination), message);
       } catch (err) {
-        // A channel bug or bad stored config: don't retry forever.
-        result = { ok: false, error: truncateError(String(err)), retry: 'no' };
+        if (err instanceof SecretBoxError) {
+          // Most likely a wrong SECRETS_ENCRYPTION_KEY on this worker: a deploy
+          // problem that can be fixed, so keep retrying rather than give up.
+          result = {
+            ok: false,
+            error: `Could not decrypt destination: ${err.message}`,
+            retry: 'yes',
+          };
+        } else {
+          // A channel bug or bad stored config: don't retry forever.
+          result = { ok: false, error: truncateError(String(err)), retry: 'no' };
+        }
       }
     }
 

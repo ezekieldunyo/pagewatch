@@ -7,7 +7,7 @@ import { changes, deliveries, destinations, snapshots, watches } from '../src/db
 import { createBullConnection } from '../src/queue.js';
 import { createRedis } from '../src/redis.js';
 import { TEST_REDIS_URL } from './env.js';
-import { createTestDb } from './helpers.js';
+import { createTestDb, testSecrets } from './helpers.js';
 
 const PREFIX = 'pagewatch-test';
 const { db, reset, close } = createTestDb();
@@ -19,7 +19,14 @@ const webhookSend = vi.fn<Channel['send']>();
 const channels: Partial<Channels> = { webhook: { send: webhookSend } };
 const PUBLIC_IP = '93.184.215.14';
 const resolve = vi.fn(async (_host: string) => [{ address: PUBLIC_IP, family: 4 }]);
-const app = buildApp({ db, redis, channels, deliverQueue, destinationUrlSafety: { resolve } });
+const app = buildApp({
+  db,
+  secrets: testSecrets,
+  redis,
+  channels,
+  deliverQueue,
+  destinationUrlSafety: { resolve },
+});
 
 beforeEach(async () => {
   await reset();

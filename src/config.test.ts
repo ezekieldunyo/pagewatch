@@ -6,6 +6,7 @@ const valid = {
   REDIS_URL: 'redis://localhost:6379',
   CONTEXTDEV_API_KEY: 'ctxt_secret_test',
   PORT: '4000',
+  SECRETS_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
 };
 
 describe('parseConfig', () => {
@@ -46,5 +47,15 @@ describe('parseConfig', () => {
     expect(() => parseConfig({ ...valid, DATABASE_URL: 'mysql://x/y' })).toThrowError(
       /DATABASE_URL/,
     );
+  });
+
+  it('requires SECRETS_ENCRYPTION_KEY to be 32 bytes of base64', () => {
+    const { SECRETS_ENCRYPTION_KEY: _key, ...rest } = valid;
+    expect(() => parseConfig(rest)).toThrowError(/SECRETS_ENCRYPTION_KEY/);
+    for (const bad of ['short', Buffer.alloc(16).toString('base64'), 'x'.repeat(44)]) {
+      expect(() => parseConfig({ ...valid, SECRETS_ENCRYPTION_KEY: bad })).toThrowError(
+        /SECRETS_ENCRYPTION_KEY: must be 32 random bytes/,
+      );
+    }
   });
 });

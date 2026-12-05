@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { eq, sql } from 'drizzle-orm';
@@ -11,15 +12,17 @@ import {
   RETRY_DELAYS_MS,
   type DeliveryDeps,
 } from '../src/alerts/deliver.js';
+import { sealDestination } from '../src/alerts/destination-secrets.js';
 import { assertSafeDestination } from '../src/alerts/destinations.js';
 import { createDeliverQueue, enqueueDeliveries } from '../src/alerts/outbox.js';
 import { verify } from '../src/alerts/signing.js';
 import { WebhookChannel } from '../src/alerts/webhook.js';
 import { changes, deliveries, destinations, snapshots, watches } from '../src/db/schema.js';
 import { createBullConnection } from '../src/queue.js';
+import { SecretBox } from '../src/security/secret-box.js';
 import { UnsafeUrlError, type UrlSafetyOptions } from '../src/security/url-safety.js';
 import { TEST_REDIS_URL } from './env.js';
-import { createTestDb } from './helpers.js';
+import { createTestDb, testSecrets } from './helpers.js';
 
 const PREFIX = 'pagewatch-test';
 const SECRET = 'whsec_test_secret';
@@ -76,6 +79,7 @@ const localOnly: UrlSafetyOptions = {
 function deps(overrides: Partial<DeliveryDeps> = {}, urlSafety = localOnly): DeliveryDeps {
   return {
     db,
+    secrets: testSecrets,
     publicUrl: 'https://pagewatch.example.com',
     channels: {
       webhook: new WebhookChannel({
@@ -109,13 +113,15 @@ async function seed(url?: string, active = true) {
       summary: '1 section changed: Starter',
     })
     .returning();
+  const id = randomUUID();
+  const config = { url: url ?? `http://127.0.0.1:${port}/hook` };
   const [d] = await db
     .insert(destinations)
     .values({
+      id,
       type: 'webhook',
-      config: { url: url ?? `http://127.0.0.1:${port}/hook` },
-      secret: SECRET,
       active,
+      ...sealDestination(testSecrets, { id, type: 'webhook', config, secret: SECRET }),
     })
     .returning();
   const [row] = await db
@@ -408,5 +414,16 @@ describe('delivery worker (BullMQ)', () => {
     } finally {
       await worker.close();
     }
+  });
+});
+
+describe('encrypted destination credentials', () => {
+  it('retries (does not give up) when the worker has the wrong key', async () => {
+    const { delivery } = await seed();
+    const wrongKey = SecretBox.fromBase64(Buffer.alloc(32, 9).toString('base64'));
+    const outcome = await processDelivery(deps({ secrets: wrongKey }), delivery.id);
+    expect(outcome).toMatchObject({ status: 'retry', attempts: 1 });
+    expect(received).toHaveLength(0);
+    expect((await deliveryRow(delivery.id)).lastError).toMatch(/Could not decrypt destination/);
   });
 });

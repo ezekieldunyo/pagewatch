@@ -5,6 +5,7 @@ import { and, desc, eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Channels } from '../alerts/deliver.js';
+import { openDestination, sealDestination } from '../alerts/destination-secrets.js';
 import { assertSafeDestination, DestinationInput } from '../alerts/destinations.js';
 import type { SendResult } from '../alerts/message.js';
 import { enqueueDeliveries, type DeliverJobData } from '../alerts/outbox.js';
@@ -17,11 +18,14 @@ import {
   type Delivery,
   type Destination,
 } from '../db/schema.js';
+import { SecretBoxError, type SecretBox } from '../security/secret-box.js';
 import { UnsafeUrlError, type UrlSafetyOptions } from '../security/url-safety.js';
 import { parseOrThrow } from './validation.js';
 
 export type AlertRouteDeps = {
   db: Db;
+  /** Encrypts webhook secrets and Slack URLs at rest. */
+  secrets: SecretBox;
   /** URL-safety options for destination URLs (see destinationUrlSafety). */
   urlSafety?: UrlSafetyOptions;
   /** Used by POST /destinations/:id/test. */
@@ -49,16 +53,16 @@ const ListDeliveriesQuery = z
 
 /**
  * A Slack incoming-webhook URL is itself a credential (anyone with it can
- * post), so lists only show its start.
+ * post), so it is encrypted at rest and never returned. The host and first
+ * path segment are always `https://hooks.slack.com/services`, so the API shows
+ * that fixed prefix without decrypting anything.
  */
 function publicConfig(d: Destination): unknown {
   if (d.type !== 'slack') return d.config;
-  const { url } = d.config as { url: string };
-  const u = new URL(url);
-  const [first] = u.pathname.split('/').filter(Boolean);
-  return { url: `${u.origin}/${first ?? ''}/…` };
+  return { url: 'https://hooks.slack.com/services/…' };
 }
 
+/** `d` may be sealed or opened: the DTO never includes the secret or the Slack URL. */
 function destinationDto(d: Destination) {
   return {
     id: d.id,
@@ -112,14 +116,22 @@ export function registerAlertRoutes(app: FastifyInstance, deps: AlertRouteDeps):
       throw err;
     }
     const secret = body.type === 'webhook' ? generateSecret() : null;
+    // The id is chosen here because it's bound into the ciphertext.
+    const id = randomUUID();
+    const sealed = sealDestination(deps.secrets, {
+      id,
+      type: body.type,
+      config: body.config,
+      secret,
+    });
     const [created] = await db
       .insert(destinations)
       .values({
+        id,
         type: body.type,
-        config: body.config,
         watchId: body.watchId ?? null,
         active: body.active ?? true,
-        secret,
+        ...sealed,
       })
       .returning();
     // The only time the secret is ever returned.
@@ -159,7 +171,7 @@ export function registerAlertRoutes(app: FastifyInstance, deps: AlertRouteDeps):
     const messageId = randomUUID();
     let result: SendResult;
     try {
-      result = await channel.send(dest, {
+      result = await channel.send(openDestination(deps.secrets, dest), {
         event: 'test',
         id: messageId,
         watch: null,
@@ -167,7 +179,14 @@ export function registerAlertRoutes(app: FastifyInstance, deps: AlertRouteDeps):
       });
     } catch (err) {
       req.log.warn({ err }, 'test alert failed');
-      result = { ok: false, error: 'Destination config is invalid', retry: 'no' };
+      result = {
+        ok: false,
+        error:
+          err instanceof SecretBoxError
+            ? 'Could not decrypt destination credentials (check SECRETS_ENCRYPTION_KEY)'
+            : 'Destination config is invalid',
+        retry: 'no',
+      };
     }
     return {
       id: messageId,

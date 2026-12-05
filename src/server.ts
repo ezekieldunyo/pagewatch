@@ -1,3 +1,4 @@
+import { assertDestinationsSealed } from './alerts/destination-secrets.js';
 import { destinationUrlSafety } from './alerts/destinations.js';
 import { createSmtpTransport, EmailChannel } from './alerts/email.js';
 import { createDeliverQueue } from './alerts/outbox.js';
@@ -9,9 +10,12 @@ import { CreditLedger } from './credits.js';
 import { createDb } from './db/client.js';
 import { createBullConnection } from './queue.js';
 import { createRedis } from './redis.js';
+import { SecretBox } from './security/secret-box.js';
 
 const config = loadConfig();
 const { db, close: closeDb } = createDb(config.DATABASE_URL);
+const secrets = SecretBox.fromBase64(config.SECRETS_ENCRYPTION_KEY);
+await assertDestinationsSealed(db);
 const redis = createRedis(config.REDIS_URL);
 redis.on('error', (err) => app.log.warn({ err }, 'redis error'));
 
@@ -29,7 +33,7 @@ const channels = {
 };
 
 const app = buildApp(
-  { db, redis, credits, destinationUrlSafety: destinationSafety, channels, deliverQueue },
+  { db, secrets, redis, credits, destinationUrlSafety: destinationSafety, channels, deliverQueue },
   { logger: true },
 );
 if (config.DEV_ALLOW_PRIVATE_DESTINATIONS) {
