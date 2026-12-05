@@ -6,6 +6,12 @@ const EnvSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+    // Separate database for day-6 benchmark runs (`pnpm bench:*`). Optional:
+    // defaults to DATABASE_URL with the database name pagewatch_bench.
+    BENCH_DATABASE_URL: z.preprocess(
+      (v) => (v === '' ? undefined : v),
+      z.url({ protocol: /^postgres(ql)?$/ }).optional(),
+    ),
     REDIS_URL: z.url({ protocol: /^rediss?$/ }),
     CONTEXTDEV_API_KEY: z.string().min(1),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),

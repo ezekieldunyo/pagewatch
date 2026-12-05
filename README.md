@@ -187,6 +187,7 @@ Try it locally (no real mail or public URL needed):
 | `pnpm build`                           | compile the server to `dist/` and the dashboard to `web/dist/`               |
 | `pnpm worker`                          | scheduler + crawl worker (uses credits)                                      |
 | `pnpm seed:demo`                       | replace the demo watches with a week of fixture history (no API calls)       |
+| `pnpm bench:setup`                     | create + migrate the separate benchmark database `pagewatch_bench`           |
 | `pnpm test`                            | Vitest: unit + integration + dashboard (needs docker compose; no API calls)  |
 | `pnpm lint` / `pnpm typecheck`         | ESLint + Prettier check / `tsc` for the server and the dashboard             |
 | `pnpm db:generate` / `pnpm db:migrate` | create / apply Drizzle migrations; apply also encrypts plaintext credentials |
