@@ -1,5 +1,7 @@
 # Pagewatch (build plan)
 
+[![CI](https://github.com/ezekieldunyo/pagewatch/actions/workflows/ci.yml/badge.svg)](https://github.com/ezekieldunyo/pagewatch/actions/workflows/ci.yml)
+
 A 7-day plan for building Pagewatch, a self-hostable site-change monitor on
 the Context.dev API, with Claude Code.
 
