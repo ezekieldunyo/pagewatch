@@ -26,6 +26,7 @@
     "fetch-once": "tsx src/scripts/fetch-once.ts",
     "rehash-snapshots": "tsx src/scripts/rehash-snapshots.ts",
     "seed:demo": "tsx src/scripts/seed-demo.ts",
+    "demo": "tsx src/scripts/demo.ts",
     "bench:setup": "tsx src/scripts/bench-setup.ts",
     "bench:robots": "tsx src/scripts/bench-robots.ts",
     "bench:run": "tsx scripts/benchmark.ts",

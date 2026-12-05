@@ -49,8 +49,21 @@ This README gets replaced by the real project README on day 7.
 
 Needs Node 22+, pnpm (`corepack enable pnpm`) and Docker.
 
+**Demo in one command** (no Context.dev key needed, no credits used):
+
 ```sh
-cp .env.example .env          # then set CONTEXTDEV_API_KEY, SECRETS_ENCRYPTION_KEY, ADMIN_PASSWORD
+pnpm install
+pnpm demo    # creates .env, starts Docker services, migrates, seeds demo data, builds, starts
+```
+
+Then open http://localhost:3000 and sign in with the `ADMIN_PASSWORD` that
+`pnpm demo` generated in `.env` (it also prints it). The demo watches point at
+fictional pages and are never crawled.
+
+**Step by step**, or to watch real pages with your Context.dev key:
+
+```sh
+cp .env.example .env          # set SECRETS_ENCRYPTION_KEY and ADMIN_PASSWORD; CONTEXTDEV_API_KEY for real pages
 node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"  # a key
 pnpm install
 docker compose up -d --wait   # Postgres 16, Redis 7, Mailpit
@@ -186,6 +199,7 @@ Try it locally (no real mail or public URL needed):
 | `pnpm dev:web`                         | dashboard dev server on :5173 with hot reload, proxying `/api` to :3000      |
 | `pnpm build`                           | compile the server to `dist/` and the dashboard to `web/dist/`               |
 | `pnpm worker`                          | scheduler + crawl worker (uses credits)                                      |
+| `pnpm demo`                            | one-command demo: `.env`, Docker, migrate, seed, build, start (no API key)   |
 | `pnpm seed:demo`                       | replace the demo watches with a week of fixture history (no API calls)       |
 | `pnpm bench:setup`                     | create + migrate the separate benchmark database `pagewatch_bench`           |
 | `pnpm test`                            | Vitest: unit + integration + dashboard (needs docker compose; no API calls)  |
