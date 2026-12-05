@@ -94,8 +94,12 @@ receiver you can run locally (`WEBHOOK_SECRET=… pnpm webhook-receiver`).
 
 ## Delivery guarantees
 
-- **At least once, deduplicate on the ID.** Each (change, destination) pair is
-  one delivery with one `Pagewatch-Delivery-Id`, kept across retries. If a
+Delivery is **at-least-once with idempotency keys**, not exactly-once. Exactly-once
+isn't possible over HTTP without the receiver's help, so Pagewatch gives you
+the key and you do the deduplication.
+
+- **`Pagewatch-Delivery-Id` is the idempotency key.** Each (change,
+  destination) pair is one delivery with one ID, kept across retries. If a
   Pagewatch worker dies after your server received a request but before
   Pagewatch recorded the answer, the same delivery is sent again. Store the IDs
   you've processed and answer `2xx` to repeats without acting on them.

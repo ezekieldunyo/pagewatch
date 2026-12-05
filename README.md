@@ -50,7 +50,8 @@ This README gets replaced by the real project README on day 7.
 Needs Node 22+, pnpm (`corepack enable pnpm`) and Docker.
 
 ```sh
-cp .env.example .env          # then put your Context.dev key in CONTEXTDEV_API_KEY
+cp .env.example .env          # then set CONTEXTDEV_API_KEY and SECRETS_ENCRYPTION_KEY:
+node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"  # a key
 pnpm install
 docker compose up -d --wait   # Postgres 16, Redis 7, Mailpit
 pnpm db:migrate
@@ -115,7 +116,7 @@ check still completes without the patterns, and the watch shows a warning in
 
 ### Alerts
 
-When a meaningful change is detected, every matching destination gets one
+When a meaningful change is detected, every matching destination gets an
 alert: a signed **webhook**, a **Slack** incoming webhook, or an **email**.
 Destinations can cover all watches or one (`watchId`).
 
@@ -132,13 +133,16 @@ curl 'localhost:3000/deliveries?status=failed'
 curl -X POST localhost:3000/deliveries/<id>/retry
 ```
 
-Alerts are reliable by design. The change and its pending deliveries are
-saved in one transaction (an outbox), and each delivery is retried for about
-a day. A crash mid-send can cause a re-send, so every webhook carries a
-`Pagewatch-Delivery-Id` to deduplicate on. Webhook URLs pass the same SSRF
-guard as watches, at creation and again on every send. See
-[`docs/webhooks.md`](docs/webhooks.md) for the payload and how to verify
-signatures.
+**Delivery is at-least-once with idempotency keys.** The change and its
+pending deliveries are saved in one transaction (an outbox), and each delivery
+is retried for about a day. If a worker crashes after the receiver got a
+request but before Pagewatch recorded the answer, the same delivery is sent
+again. Every webhook therefore carries a `Pagewatch-Delivery-Id`, stable
+across retries, as its idempotency key: receivers deduplicate on it. Webhook
+URLs pass the same SSRF guard as watches, at creation and again on every send.
+Webhook signing secrets and Slack URLs are encrypted at rest (AES-256-GCM,
+key in `SECRETS_ENCRYPTION_KEY`). See [`docs/webhooks.md`](docs/webhooks.md)
+for the payload and how to verify signatures.
 
 Try it locally (no real mail or public URL needed):
 
@@ -148,17 +152,17 @@ Try it locally (no real mail or public URL needed):
   only), create a webhook destination for `http://localhost:4000/hook`, then
   run `WEBHOOK_SECRET=<secret> pnpm webhook-receiver`.
 
-| Script                                 | What it does                                                                |
-| -------------------------------------- | --------------------------------------------------------------------------- |
-| `pnpm dev` / `pnpm start`              | API server (watch mode / built)                                             |
-| `pnpm worker`                          | scheduler + crawl worker (uses credits)                                     |
-| `pnpm test`                            | Vitest: unit + integration (needs docker compose; never calls Context.dev)  |
-| `pnpm lint` / `pnpm typecheck`         | ESLint + Prettier check / `tsc --noEmit`                                    |
-| `pnpm db:generate` / `pnpm db:migrate` | create / apply Drizzle migrations                                           |
-| `pnpm fetch-once <watchId>`            | fetch one watch now and save a snapshot (uses credits)                      |
-| `pnpm record-fixture <url>`            | save a real API response as a test fixture (uses credits)                   |
-| `pnpm rehash-snapshots`                | recompute snapshot hashes after changing normalization rules (no API calls) |
-| `pnpm webhook-receiver`                | local receiver that verifies webhook signatures (needs `WEBHOOK_SECRET`)    |
+| Script                                 | What it does                                                                 |
+| -------------------------------------- | ---------------------------------------------------------------------------- |
+| `pnpm dev` / `pnpm start`              | API server (watch mode / built)                                              |
+| `pnpm worker`                          | scheduler + crawl worker (uses credits)                                      |
+| `pnpm test`                            | Vitest: unit + integration (needs docker compose; never calls Context.dev)   |
+| `pnpm lint` / `pnpm typecheck`         | ESLint + Prettier check / `tsc --noEmit`                                     |
+| `pnpm db:generate` / `pnpm db:migrate` | create / apply Drizzle migrations; apply also encrypts plaintext credentials |
+| `pnpm fetch-once <watchId>`            | fetch one watch now and save a snapshot (uses credits)                       |
+| `pnpm record-fixture <url>`            | save a real API response as a test fixture (uses credits)                    |
+| `pnpm rehash-snapshots`                | recompute snapshot hashes after changing normalization rules (no API calls)  |
+| `pnpm webhook-receiver`                | local receiver that verifies webhook signatures (needs `WEBHOOK_SECRET`)     |
 
 `pnpm install` also sets up a git pre-commit hook (`.githooks/pre-commit`) that
 runs `pnpm lint` and `pnpm typecheck`. Run `pnpm test` before pushing.
