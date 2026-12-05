@@ -1,0 +1,50 @@
+{
+  "id": "6f1c0a52-3d0e-4c1e-9f57-1b2f8a9d4e10",
+  "watchId": "0b9e3f4a-6c52-4d0e-9f1a-2c3d4e5f6a7b",
+  "fromSnapshotId": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+  "toSnapshotId": "2b3c4d5e-6f7a-4b2c-9d3e-4f5a6b7c8d9e",
+  "detectedAt": "2026-12-05T10:00:00.000Z",
+  "summary": "2 sections changed: Comments, <img src=x onerror=alert(1)>",
+  "diff": {
+    "blocks": [
+      {
+        "section": "Comments",
+        "key": "Comments|paragraph|0",
+        "kind": "added",
+        "text": "Nice post! <script>window.__xss = 'script'</script>"
+      },
+      {
+        "section": "<img src=x onerror=alert(1)>",
+        "key": "x|paragraph|0",
+        "kind": "modified",
+        "before": "Price: $29",
+        "after": "Price: <img src=x onerror=\"window.__xss='img'\"> $35",
+        "words": [
+          { "value": "Price: " },
+          { "value": "$29", "removed": true },
+          { "value": "<img src=x onerror=\"window.__xss='img'\"> $35", "added": true }
+        ]
+      },
+      {
+        "section": null,
+        "key": "|paragraph|1",
+        "kind": "removed",
+        "text": "<a href=\"javascript:window.__xss='link'\">click</a>"
+      }
+    ],
+    "suppressed": [
+      {
+        "section": null,
+        "key": "|paragraph|2",
+        "kind": "modified",
+        "before": "Deal: <svg onload=\"window.__xss='svg'\"></svg>",
+        "after": "Deal: <iframe src=\"javascript:window.__xss='iframe'\"></iframe>",
+        "words": [
+          { "value": "Deal: " },
+          { "value": "<svg onload=\"window.__xss='svg'\"></svg>", "removed": true },
+          { "value": "<iframe src=\"javascript:window.__xss='iframe'\"></iframe>", "added": true }
+        ]
+      }
+    ]
+  }
+}
