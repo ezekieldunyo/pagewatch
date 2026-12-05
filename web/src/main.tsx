@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Link, Route, Routes } from 'react-router';
+import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router';
 import { ApiRequestError } from './api';
 import { AuthProvider, useAuth } from './auth';
 import { Layout } from './components/Layout';
@@ -44,6 +44,8 @@ function App() {
         <Route path="watches/:id" element={<WatchDetailPage />} />
         <Route path="changes/:id" element={<ChangePage />} />
         <Route path="destinations" element={<DestinationsPage />} />
+        {/* The sign-in form shows on any URL while signed out; once signed in, /login goes home. */}
+        <Route path="login" element={<Navigate to="/" replace />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
