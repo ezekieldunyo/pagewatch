@@ -50,31 +50,58 @@ This README gets replaced by the real project README on day 7.
 Needs Node 22+, pnpm (`corepack enable pnpm`) and Docker.
 
 ```sh
-cp .env.example .env          # then set CONTEXTDEV_API_KEY and SECRETS_ENCRYPTION_KEY:
+cp .env.example .env          # then set CONTEXTDEV_API_KEY, SECRETS_ENCRYPTION_KEY, ADMIN_PASSWORD
 node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"  # a key
 pnpm install
 docker compose up -d --wait   # Postgres 16, Redis 7, Mailpit
 pnpm db:migrate
-pnpm dev                      # API on http://localhost:3000
-pnpm worker                   # in a second terminal: scheduler, crawl + alert workers
+pnpm seed:demo                # optional: demo watches and changes, no credits used
+pnpm build && pnpm start      # dashboard + API on http://localhost:3000
 ```
+
+For development, run `pnpm dev` (API on :3000, restarts on change) and
+`pnpm dev:web` (dashboard with hot reload on http://localhost:5173, proxying
+`/api` to :3000). `pnpm worker` (a second process) runs the scheduler and the
+crawl and alert workers.
 
 The worker checks every minute for due watches and fetches them through
 Context.dev, so **it spends real credits** (about 1 per fetch). It stays
 within the free plan by default: 2 requests at once, 10 per minute, 1 at a
 time per site, and at most `DAILY_CREDIT_BUDGET` (default 30) credits per UTC
-day. `GET /health` shows today's credit use.
+day. The dashboard header and `GET /health` show today's credit use. Don't
+run the worker on a database seeded with `pnpm seed:demo`: it would crawl the
+demo URLs for real.
+
+### Dashboard and API access
+
+Sign in to the dashboard with `ADMIN_PASSWORD`. Every API route is under
+`/api` and needs a session; only `GET /health` and `POST /api/auth/login` are
+public. The session cookie is `HttpOnly` and `SameSite=Lax` (`Secure`, with a
+`__Host-` prefix, when `NODE_ENV=production`). Requests that change something
+must also send the session's CSRF token in `x-csrf-token`. Login is limited to
+5 attempts per minute per IP. In production the server refuses to start
+without `ADMIN_PASSWORD`; in development, if it's empty, a random one is
+generated and printed at startup.
 
 ```sh
+# Log in once; keep the cookie and the CSRF token.
+CSRF=$(curl -s -c cookies.txt localhost:3000/api/auth/login \
+  -H 'content-type: application/json' -d '{"password":"<ADMIN_PASSWORD>"}' | jq -r .csrfToken)
+api() { curl -s -b cookies.txt -H "x-csrf-token: $CSRF" -H 'content-type: application/json' "$@"; }
+
 curl localhost:3000/health
-curl -X POST localhost:3000/watches -H 'content-type: application/json' \
-  -d '{"url":"https://example.com","label":"Example","intervalMinutes":60}'
+api localhost:3000/api/watches -d '{"url":"https://example.com","label":"Example","intervalMinutes":60}'
 # rejected by the SSRF guard (400 unsafe_url):
-curl -X POST localhost:3000/watches -H 'content-type: application/json' \
-  -d '{"url":"http://169.254.169.254/latest/meta-data"}'
-curl localhost:3000/watches
+api localhost:3000/api/watches -d '{"url":"http://169.254.169.254/latest/meta-data"}'
+api localhost:3000/api/watches
+api -X POST localhost:3000/api/watches/<id>/check   # queue a crawl now (about 1 credit)
 pnpm fetch-once <watchId>     # one real Context.dev call (about 1 credit)
 ```
+
+Pages from crawled sites are untrusted input. The dashboard renders all of
+their content as text, never as HTML (ESLint bans `dangerouslySetInnerHTML`
+in `web/`), and serves a strict Content Security Policy with no inline
+scripts or styles.
 
 ### Change detection
 
@@ -98,11 +125,11 @@ rows). A block that changes on almost every crawl (4 of the last 5) is treated
 as noise: it is stored with the change but left out of alerts.
 
 ```sh
-curl localhost:3000/watches/<id>/changes         # newest first, ?limit=&cursor=
-curl localhost:3000/changes/<changeId>           # full block + word diff
-curl localhost:3000/watches/<id>/snapshots       # newest first, ?limit=&cursor=
+api localhost:3000/api/watches/<id>/changes      # newest first, ?limit=&cursor=
+api localhost:3000/api/changes/<changeId>        # full block + word diff
+api localhost:3000/api/watches/<id>/snapshots    # newest first, ?limit=&cursor=
 # Ignore a visitor counter on one watch:
-curl -X PATCH localhost:3000/watches/<id> -H 'content-type: application/json' \
+api -X PATCH localhost:3000/api/watches/<id> \
   -d '{"ignorePatterns":["^visitors today: \\d+$"]}'
 ```
 
@@ -122,15 +149,15 @@ Destinations can cover all watches or one (`watchId`).
 
 ```sh
 # Webhook: the response includes the signing secret, shown only this once.
-curl -X POST localhost:3000/destinations -H 'content-type: application/json' \
+api localhost:3000/api/destinations \
   -d '{"type":"webhook","config":{"url":"https://example.com/pagewatch-hook"}}'
-curl -X POST localhost:3000/destinations -H 'content-type: application/json' \
+api localhost:3000/api/destinations \
   -d '{"type":"slack","config":{"url":"https://hooks.slack.com/services/..."}}'
-curl -X POST localhost:3000/destinations -H 'content-type: application/json' \
+api localhost:3000/api/destinations \
   -d '{"type":"email","watchId":"<watchId>","config":{"to":"you@example.com"}}'
-curl -X POST localhost:3000/destinations/<id>/test   # send a test alert now
-curl 'localhost:3000/deliveries?status=failed'
-curl -X POST localhost:3000/deliveries/<id>/retry
+api -X POST localhost:3000/api/destinations/<id>/test   # send a test alert now (10/min)
+api 'localhost:3000/api/deliveries?status=failed'
+api -X POST localhost:3000/api/deliveries/<id>/retry
 ```
 
 **Delivery is at-least-once with idempotency keys.** The change and its
@@ -154,10 +181,13 @@ Try it locally (no real mail or public URL needed):
 
 | Script                                 | What it does                                                                 |
 | -------------------------------------- | ---------------------------------------------------------------------------- |
-| `pnpm dev` / `pnpm start`              | API server (watch mode / built)                                              |
+| `pnpm dev` / `pnpm start`              | API server (watch mode / built; `start` also serves the built dashboard)     |
+| `pnpm dev:web`                         | dashboard dev server on :5173 with hot reload, proxying `/api` to :3000      |
+| `pnpm build`                           | compile the server to `dist/` and the dashboard to `web/dist/`               |
 | `pnpm worker`                          | scheduler + crawl worker (uses credits)                                      |
-| `pnpm test`                            | Vitest: unit + integration (needs docker compose; never calls Context.dev)   |
-| `pnpm lint` / `pnpm typecheck`         | ESLint + Prettier check / `tsc --noEmit`                                     |
+| `pnpm seed:demo`                       | replace the demo watches with a week of fixture history (no API calls)       |
+| `pnpm test`                            | Vitest: unit + integration + dashboard (needs docker compose; no API calls)  |
+| `pnpm lint` / `pnpm typecheck`         | ESLint + Prettier check / `tsc` for the server and the dashboard             |
 | `pnpm db:generate` / `pnpm db:migrate` | create / apply Drizzle migrations; apply also encrypts plaintext credentials |
 | `pnpm fetch-once <watchId>`            | fetch one watch now and save a snapshot (uses credits)                       |
 | `pnpm record-fixture <url>`            | save a real API response as a test fixture (uses credits)                    |

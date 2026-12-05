@@ -27,7 +27,7 @@ Pagewatch-Signature: v1=925e446ccbf7d68b8d1b7f17e0df57a36213f1efb3129ec44f9960e3
 }
 ```
 
-`POST /destinations/:id/test` sends `"event": "test"` with `watch` and `change`
+`POST /api/destinations/:id/test` (or "Send test" in the dashboard) sends `"event": "test"` with `watch` and `change`
 set to `null`.
 
 ## Verifying a request
@@ -110,8 +110,8 @@ the key and you do the deduplication.
   1 h, 3 h, 6 h and 12 h (±20% jitter), so roughly 23 hours in all. Any other
   `4xx` is retried once, then given up. Redirects are not followed.
 - After the last attempt the delivery is marked `failed`. List those with
-  `GET /deliveries?status=failed` and send one again with
-  `POST /deliveries/:id/retry`.
+  `GET /api/deliveries?status=failed` (or the Alerts page) and send one again with
+  `POST /api/deliveries/:id/retry` (the Retry button).
 
 ## What Pagewatch will not call
 

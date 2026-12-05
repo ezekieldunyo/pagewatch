@@ -10,7 +10,7 @@ Claude Code appends one section here at the end of each day (see CLAUDE.md).
 | 2   | Queue, scheduler, crawl worker, URL safety  | done        |
 | 3   | Normalization and change detection          | done        |
 | 4   | Alerts: webhooks, Slack, email              | done        |
-| 5   | Dashboard                                   | not started |
+| 5   | Dashboard                                   | done        |
 | 6   | Measurements and write-up                   | not started |
 | 7   | Polish, demo, launch                        | not started |
 
@@ -21,25 +21,22 @@ Claude Code appends one section here at the end of each day (see CLAUDE.md).
   `X-Context-Signature` (HMAC-SHA256 of `t.body`, 300s tolerance) on raw
   bytes. Needs a public HTTPS URL. Details in `docs/contextdev-notes.md`.
   `src/alerts/signing.ts` has the same shape and can be reused.
-- **Day 5 (auth):** the destination and delivery endpoints are unauthenticated,
-  like the rest of the API so far. `POST /destinations/:id/test` makes our
-  server send a request on demand, so it needs auth and a rate limit (SSRF
-  checks already apply). Also, a watch can have `lastStatus: 'ok'` with a
-  non-null `lastError` (ignore patterns timed out). That's a warning, not an
-  alert.
-- **Day 5 (dashboard):** show deliveries per change (status, attempts,
-  `lastError`) and a retry button for failed ones
-  (`POST /deliveries/:id/retry`). Never show a webhook secret after creation. Slack
-  URLs come back redacted from `GET /destinations` on purpose.
-- **Day 7 (polish):** webhook secrets are stored in plaintext. They have to
-  be readable to sign, so encrypting them at rest needs a key from the env
-  (e.g. AES-GCM with `SECRETS_KEY`). Also consider secret rotation (the
-  signature header already allows several signatures) and keyset pagination
-  for `GET /deliveries` (it only has `limit` today).
-- **Day 5 (dashboard):** `PATCH /watches/:id` now covers `active`, interval,
-  label and `ignorePatterns`. The diff view can render `words` (jsdiff
-  added/removed parts). Render as text only: diff content is untrusted page
-  text (XSS).
+- **Day 7 (polish):** webhook secret rotation (the signature header already
+  allows several signatures), `SECRETS_ENCRYPTION_KEY` rotation (sealed values
+  are `enc:v1:` with no key id, so a second key needs a format bump and a
+  re-encrypt script), and keyset pagination for `GET /api/deliveries` (it
+  only has `limit` today).
+- **Day 6/7 (fetch history):** the dashboard's fetch history lists snapshots,
+  so it only shows successful fetches. Failed attempts leave only
+  `watches.last_error`. An additive `fetch_attempts` table (time, latency,
+  outcome, credits) would make it complete and give day 6 real latency and
+  error-rate numbers.
+- **Day 7 (CI):** run `pnpm build` in CI too: it's the only check that the
+  dashboard bundles. The JS bundle is 418 kB (127 kB gzip), mostly React and
+  zod; route-level code splitting would cut the first load if it matters.
+- **Day 7 (deploy docs):** behind a reverse proxy, set Fastify's `trustProxy`
+  or the login rate limit sees every client as the proxy's IP. Sessions have
+  an absolute 7-day lifetime and no idle timeout.
 - **Day 6 (benchmark), main result = a held-out corpus:** the `test/corpus`
   score (32 cases, 100/100) is a development set. I wrote the cases and tuned
   the rules against them, so it is not evidence the rules generalize. On day
@@ -56,9 +53,10 @@ Claude Code appends one section here at the end of each day (see CLAUDE.md).
   blocks up to 250 characters, so look for long banners that slip through.
   `sharedParams.excludeSelectors` (Context.dev side) could remove per-site
   noise at the source.
-- **Any day (dev setup):** the repo is inside OneDrive. OneDrive locks
+- **Any day (dev setup):** the repo is still inside OneDrive (day 5 ran in
+  `OneDrive\Desktop\Pagewatch`; no copy outside it was found). OneDrive locks
   `node_modules` files while syncing (`EBUSY` in lint, once on day 3). Moving
-  the project out of OneDrive, or excluding `node_modules`, avoids it.
+  the folder out of OneDrive (git history moves with it) avoids it.
 - **Day 6 (write-up):** Context.dev has its own `POST /monitors` API (read on
   day 2, summary and decision in `docs/contextdev-notes.md`). Worth a
   paragraph in REPORT.md on why Pagewatch polls instead: its own noise rules,
@@ -537,5 +535,173 @@ and on to `scripts/webhook-receiver.ts`:
       exactly once (one processed delivery; the receiver deduplicated the
       re-send by Delivery-Id)
 - [x] `docs/webhooks.md` explains verification
+- [x] `pnpm test`, `pnpm lint` and `pnpm typecheck` all pass
+- [x] End-of-day routine from CLAUDE.md done
+
+## Before day 5 (2026-12-05): hardening asked for by the user
+
+- **Destination credentials encrypted at rest** (`45eecbf`). Webhook signing
+  secrets and Slack incoming-webhook URLs are sealed with AES-256-GCM
+  (`src/security/secret-box.ts`), key from the new `SECRETS_ENCRYPTION_KEY`
+  (32 bytes, base64; generation command in `.env.example`). Stored format is
+  `enc:v1:` + base64url(iv | tag | ciphertext). Each value is sealed with
+  `destination:<id>:secret` or `…:slack-url` as GCM additional data, so a
+  ciphertext copied to another row or column fails to open.
+  - Existing rows: `pnpm db:migrate` now also runs an idempotent data
+    migration that encrypts any plaintext row. I checked it on the dev
+    database with two throwaway plaintext rows (encrypted, nothing leaked,
+    second run did nothing), then deleted them. The dev database had no real
+    destinations.
+  - The server and worker refuse to start while plaintext rows remain.
+  - A worker with the wrong key retries deliveries instead of failing them
+    for good: a wrong key is a deploy mistake that can be fixed.
+  - Slack URLs are no longer partly shown in lists: the API returns the fixed
+    `https://hooks.slack.com/services/…`, so listing doesn't decrypt.
+- **No private destinations in production** (`8b30d1b`). Config validation
+  fails when `DEV_ALLOW_PRIVATE_DESTINATIONS=true` and `NODE_ENV=production`,
+  so both processes exit at startup. `test/startup.test.ts` starts the real
+  entry points as child processes to prove it.
+- **Wording** (`c9f97a3`): README and `docs/webhooks.md` now say delivery is
+  "at-least-once with idempotency keys" (`Pagewatch-Delivery-Id`). The day-4
+  entry above says "exactly once" in places; read those as "processed once by
+  a deduplicating receiver", which is what was tested.
+
+## Day 5 (2026-12-05): dashboard, auth
+
+### Built
+
+- **Auth** (`3fea125`):
+  - All API routes moved under `/api` and need a session. Only `GET /health`
+    and `POST /api/auth/login` are public. The guard is an `onRequest` hook
+    on the encapsulated `/api` Fastify context, so it applies however the URL
+    is spelled. `test/auth.test.ts` collects every registered route and
+    checks each answers 401 without a session.
+  - Single admin, `ADMIN_PASSWORD` (12+ characters, constant-time compare).
+    The server refuses to start in production without it. In development an
+    empty value means a random password per start, printed in the log.
+  - Sessions in Redis, keyed by the SHA-256 of a random 256-bit token (a
+    Redis dump has no usable tokens), 7-day lifetime, deleted on logout.
+    Cookie `pw_session`: HttpOnly, SameSite=Lax, Path=/; in production
+    `__Host-pw_session` and Secure.
+  - CSRF: writes must echo the session's token in `x-csrf-token`. Checked
+    in the real browser too: no cookie gives 401, a write without the token
+    gives 403.
+  - `@fastify/rate-limit` (Redis store): login 5/min per IP, test sends and
+    "check now" 10/min. `@fastify/helmet`: strict CSP (`default-src 'self'`,
+    no `unsafe-inline`, `object-src 'none'`, `frame-ancestors 'none'`), HSTS
+    only in production.
+- **Shared types** (`src/shared/api.ts`): zod schemas for every response.
+  Server DTO functions are typed against them; the dashboard parses every
+  response with them.
+- **New API:** `POST /api/watches/:id/check` queues a crawl (same job ID as
+  the scheduler's slot, so double clicks queue one crawl) and refuses with
+  409 when today's credit budget is spent. `GET /api/watches` now includes
+  `changesLast7Days`.
+- **Dashboard** (`97298b3`, `web/`): Vite 8, React 19, TanStack Query, React
+  Router, Tailwind 4.
+  - Watches list: status dot (ok / warning / error / not checked), last
+    checked, changes in the last 7 days, interval, add form. SSRF refusals
+    read e.g. "Private network addresses aren't allowed."
+  - Watch detail: change timeline, fetch history (latency, credits),
+    ignore-pattern editor, pause/delete, "Check now" with the credit cost and
+    the remaining budget. It polls until the new snapshot appears, then
+    shows the credits that fetch actually used.
+  - Change detail: side-by-side diff, red/green blocks, amber modified
+    blocks with word-level highlights, and a "Show suppressed noise" toggle
+    that greys in the churn-suppressed blocks.
+  - Alerts: destinations (add, delete, send test; the webhook secret is shown
+    once), recent deliveries with status, attempts, error and a retry button.
+  - Header: today's remaining credits (from `/health`), also on phones.
+  - Loading, empty and error states on every list.
+  - Production: Fastify serves `web/dist` (hashed assets cached for a year,
+    SPA fallback only for `Accept: text/html`), one process, one port.
+    Development: `pnpm dev:web` proxies `/api` and `/health` to :3000.
+- **XSS:** crawled text is only rendered as React text. ESLint bans
+  `dangerouslySetInnerHTML`, `innerHTML`/`outerHTML` assignment and
+  `insertAdjacentHTML` in `web/`. `web/src/components/DiffView.test.tsx`
+  (jsdom) renders a fixture with `<script>`, `<img onerror>`, `<svg onload>`,
+  an `<iframe>` and a `javascript:` link (in block text, section names and
+  suppressed noise) and checks no element is created, nothing runs, and the
+  text shows literally.
+- **`pnpm seed:demo`** (`d31db0e`): 4 watches, 13 snapshots over a week, 5
+  real changes, 3 sealed destinations, 5 delivered and 1 failed delivery. Page
+  versions go through the real `crawlWatch` with a scripted fetcher, so
+  normalization, noise rules and change detection are real; only timestamps
+  are backdated. The pricing page's rotating "deal of the day" has seeded
+  churn history, so it shows up as suppressed noise; one version changes
+  only the date and cookie banner, so it produces no change at all. A forum
+  page has a comment containing `<img onerror>` and `<script>`. Demo pages
+  live on the reserved `acme.example` domain, and re-running replaces only
+  demo rows (tested).
+- **Tests:** 384 (was 348), all passing.
+
+### Verification
+
+- Built (`pnpm build`) and started `node dist/server.js`: dashboard at `/`,
+  deep links like `/changes/<id>` get `index.html`, hashed assets are
+  immutable, `/api/watches` gives 401 without a session, login sets an
+  HttpOnly cookie, `/health` reports credits. All on one port.
+- Drove the built dashboard in a browser at 1280 px and at phone width
+  (375 px): login, watches list, watch detail, the pricing diff with the noise
+  toggle, the forum change (the `<img onerror>`/`<script>` comment shows as
+  text; no `img` or `script` element in the page), the alerts page, and the
+  SSRF message for `http://169.254.169.254/…`.
+- For the browser run I started a second server instance with the test
+  password from `test/env.ts`, because reading `.env` was (rightly) blocked
+  in my tooling.
+- No Context.dev credits used today.
+
+### Decisions
+
+- **`/api` prefix:** alert emails and Slack messages link to
+  `<PUBLIC_URL>/changes/<id>`. With the API at the root, that path was the
+  JSON endpoint. Now it's the dashboard's diff page, and the API can't
+  collide with client routes.
+- **Server-side sessions over signed cookies:** logout really ends a
+  session, and nothing secret is needed besides the password.
+- **CSRF token header, not just "any custom header":** the token is per
+  session, so a forged write needs both the cookie and a value only our page
+  can read.
+- **Generated dev password** instead of requiring `ADMIN_PASSWORD`
+  everywhere: a fresh checkout is never an open API, and nobody has to edit
+  `.env` before seeing the login page. Production still requires it.
+- **Seeded churn history** for the demo instead of four extra "deal changed"
+  alerts: the demo shows suppression working without a noisy timeline.
+- **Fetch history = snapshots.** We don't store failed attempts, so the
+  table says "Fetched" (not an HTTP status we don't have) and failures show
+  as the watch's last error (see Notes for later).
+- **New dependencies (approved today):** `@fastify/helmet`,
+  `@fastify/rate-limit`, `@fastify/cookie`, `@fastify/static`; dev:
+  `vite`, `@vitejs/plugin-react`, `react`, `react-dom`, `@tanstack/react-query`,
+  `react-router`, `tailwindcss`, `@tailwindcss/vite`, `@testing-library/react`,
+  `@testing-library/dom`, `jsdom`, and React types.
+- **Local `.env`:** I appended a generated `SECRETS_ENCRYPTION_KEY` and
+  `ADMIN_PASSWORD` (it's git-ignored). Back the key up.
+
+### Known issues
+
+- **Commit order differs from the day file:** auth (`feat(auth)`) landed
+  before the dashboard, and the scaffold and pages are one commit
+  (`feat(web)`) instead of a separate `chore(web): scaffold dashboard`.
+- **Seeded demo + worker:** running `pnpm worker` on a seeded database would
+  try to crawl the demo URLs (about 1 credit each per interval). The seed
+  script and README warn about it.
+- **Not checked:** the dev server serving `src/shared` to the browser
+  (`fs.allow` is set; curl couldn't test it because of the space in the
+  path). The production bundle includes it, and that was tested.
+- **My tooling** again collapsed `\\` in heredocs (a seed message and an
+  import-cleanup script broke). Both were caught by the formatter or the
+  typecheck and redone with file tools.
+- Docker Desktop was stopped at the start of the session again;
+  `docker desktop start` fixed it.
+
+### Done when
+
+- [x] `pnpm build && pnpm start` serves dashboard and API on one port
+- [x] `pnpm seed:demo` produces a convincing demo state
+- [x] The XSS fixture renders as inert text (jsdom test, and in a real
+      browser with the seeded forum change)
+- [x] Login is rate-limited, cookies are HttpOnly, and helmet headers are
+      present (`test/auth.test.ts`)
 - [x] `pnpm test`, `pnpm lint` and `pnpm typecheck` all pass
 - [x] End-of-day routine from CLAUDE.md done
