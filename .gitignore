@@ -5,3 +5,8 @@ coverage/
 .env.*
 !.env.example
 *.log
+
+# Claude Code: per-machine files (launch configs can hold local passwords)
+.claude/launch.json
+.claude/settings.local.json
+.claude/*.local.*
