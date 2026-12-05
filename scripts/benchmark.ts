@@ -7,11 +7,18 @@
  *   pnpm bench:run collect       run every remaining round on schedule (long-running,
  *                                resumable: just start it again after a restart)
  *
- * Data goes to the bench database (BENCH_DATABASE_URL, default pagewatch_bench)
- * and to bench/results/<run>.json.
+ * Page text goes to bench/snapshots/<run>/ (git-ignored, never committed) and
+ * measurements to bench/results/<run>.json. Change detection does not run
+ * here: label the pairs with `pnpm bench:label`, then run `pnpm bench:detect`.
  */
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { openBenchDb, redactDatabaseUrl } from '../src/bench/db.js';
+import { readFileSync } from 'node:fs';
+import {
+  latestResultsPath,
+  RESULTS_DIR,
+  runIdOf,
+  SITES_FILE,
+  snapshotsRoot,
+} from '../src/bench/paths.js';
 import { FileResultsStore } from '../src/bench/results.js';
 import {
   BenchStopped,
@@ -25,28 +32,18 @@ import {
   type BenchDeps,
 } from '../src/bench/run.js';
 import { SitesFileSchema } from '../src/bench/sites.js';
+import { FileSnapshotStore } from '../src/bench/snapshot-files.js';
 import { loadConfig } from '../src/config.js';
 import { ContextDevFetcher } from '../src/contextdev/client.js';
-import { sharedRegexRunner } from '../src/diff/safe-regex.js';
-
-const SITES_FILE = 'bench/sites.json';
-const RESULTS_DIR = 'bench/results';
 
 /** Continue the latest run if there is one, else start one named after today (UTC). */
-function resultsPath(): string {
-  const existing = existsSync(RESULTS_DIR)
-    ? readdirSync(RESULTS_DIR)
-        .filter((f) => /^\d{4}-\d{2}-\d{2}\.json$/.test(f))
-        .sort()
-    : [];
-  const name = existing.at(-1) ?? `${new Date().toISOString().slice(0, 10)}.json`;
-  return `${RESULTS_DIR}/${name}`;
-}
+const resultsPath = () =>
+  latestResultsPath() ?? `${RESULTS_DIR}/${new Date().toISOString().slice(0, 10)}.json`;
 
 const [command, arg] = process.argv.slice(2);
 const sites = SitesFileSchema.parse(JSON.parse(readFileSync(SITES_FILE, 'utf8'))).sites;
 const path = resultsPath();
-const runId = path.slice(RESULTS_DIR.length + 1, -'.json'.length);
+const runId = runIdOf(path);
 const store = new FileResultsStore(path, { runId, creditCap: CREDIT_CAP, sitesFile: SITES_FILE });
 
 function status() {
@@ -74,13 +71,9 @@ if (command !== 'round' && command !== 'collect') {
 }
 
 const config = loadConfig();
-const bench = await openBenchDb(config);
-console.warn(
-  `REAL Context.dev calls (about 1 credit each, cap ${CREDIT_CAP} for this run). ` +
-    `Bench DB: ${redactDatabaseUrl(bench.url)}`,
-);
+console.warn(`REAL Context.dev calls (about 1 credit each, cap ${CREDIT_CAP} for this run).`);
 const deps: BenchDeps = {
-  db: bench.db,
+  snapshots: new FileSnapshotStore(snapshotsRoot(runId)),
   fetcher: new ContextDevFetcher({ apiKey: config.CONTEXTDEV_API_KEY }),
   store,
   sites,
@@ -106,7 +99,4 @@ try {
   } else {
     throw err;
   }
-} finally {
-  await bench.close();
-  await sharedRegexRunner().close();
 }

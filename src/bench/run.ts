@@ -1,7 +1,11 @@
 /**
- * Day-6 benchmark harness. Fetches the pages in bench/sites.json through the
- * real pipeline (fetcher -> snapshot -> change detection) into the separate
- * bench database, and records one line per fetch in a results file.
+ * Day-6 benchmark harness: collection only. Fetches the pages in
+ * bench/sites.json, saves each page's Markdown locally (bench/snapshots/,
+ * git-ignored) and records one entry per fetch in the results file.
+ *
+ * Change detection deliberately does NOT run here: the pairs are labelled
+ * by a person first (`pnpm bench:label`), blind to the detector, and only
+ * then does `pnpm bench:detect` run Pagewatch's pipeline on them.
  *
  * Credit safety:
  * - a hard cap: before each request, the credits already spent (as the API
@@ -12,7 +16,6 @@
  * - resumable: a page already recorded for a round is never fetched again.
  */
 import { createHash } from 'node:crypto';
-import { desc, eq } from 'drizzle-orm';
 import {
   AuthError,
   ContextDevError,
@@ -21,14 +24,9 @@ import {
   Timeout,
 } from '../contextdev/errors.js';
 import type { FetchResult, PageFetcher } from '../contextdev/types.js';
-import { storeFetchResult } from '../crawl/snapshot.js';
-import type { Db } from '../db/client.js';
-import { snapshots, watches, type Watch } from '../db/schema.js';
-import { diffNormalized } from '../diff/detect.js';
-import { sharedRegexRunner } from '../diff/safe-regex.js';
-import { normalizePairForWatch } from '../diff/watch-normalize.js';
 import type { Site } from './sites.js';
 import type { ResultsStore } from './results.js';
+import type { SnapshotStore } from './snapshot-files.js';
 
 export type RoundId = 'A' | 'B' | 'C' | 'D' | 'E' | 'F';
 export type Round = { id: RoundId; offsetHours: number; pages: 'all' | 'heldOut' };
@@ -73,24 +71,8 @@ export type FetchRecord = {
   keyPhraseFound: boolean | null;
   creditsUsed: number | null;
   creditsRemaining: number | null;
-  /** Compared with this page's previous successful fetch (null for the first). */
-  pair: PairRecord | null;
-  snapshotId: string | null;
-};
-
-export type PairRecord = {
-  previousAt: string;
-  /** The raw Markdown differs at all. */
-  rawChanged: boolean;
-  /** Still differs after normalization (what a hash-only monitor would alert on). */
-  normalizedChanged: boolean;
-  /** Changed blocks after normalization. */
-  changedBlocks: number;
-  /** Of those, blocks churn suppression held back. */
-  suppressedBlocks: number;
-  /** Pagewatch raised an alert (normalization + churn suppression). */
-  alerted: boolean;
-  changeSummary: string | null;
+  /** The saved Markdown, relative to bench/snapshots/<run>/ (null on failure). */
+  snapshotFile: string | null;
 };
 
 export type Clock = { now: () => number; sleep: (ms: number) => Promise<void> };
@@ -102,7 +84,7 @@ export const realClock: Clock = {
 export type Logger = { info: (msg: string) => void; warn: (msg: string) => void };
 
 export type BenchDeps = {
-  db: Db;
+  snapshots: SnapshotStore;
   fetcher: PageFetcher;
   store: ResultsStore;
   sites: Site[];
@@ -169,17 +151,6 @@ export function pagesForRound(sites: Site[], round: Round): Site[] {
   return round.pages === 'all' ? sites : sites.filter((s) => s.heldOut);
 }
 
-/** The bench watch for a page: created on first use, never active (no scheduler here anyway). */
-async function benchWatch(db: Db, site: Site): Promise<Watch> {
-  const [existing] = await db.select().from(watches).where(eq(watches.url, site.url));
-  if (existing) return existing;
-  const [created] = await db
-    .insert(watches)
-    .values({ url: site.url, label: `bench:${site.category}`, active: false })
-    .returning();
-  return created!;
-}
-
 const sha256 = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex');
 
 /** Paces requests: global gap and per-host gap. */
@@ -233,14 +204,6 @@ export async function runRound(
       throw new BenchStopped('cap_reached', `Credit cap reached: ${spent} of ${cap} spent.`);
     }
 
-    const watch = await benchWatch(deps.db, site);
-    const [previous] = await deps.db
-      .select()
-      .from(snapshots)
-      .where(eq(snapshots.watchId, watch.id))
-      .orderBy(desc(snapshots.fetchedAt))
-      .limit(1);
-
     await p.wait(site.url);
     let result: FetchResult | null = null;
     let failure: ReturnType<typeof classifyError> | null = null;
@@ -266,31 +229,7 @@ export async function runRound(
     const at = new Date(clock.now()).toISOString();
     let record: FetchRecord;
     if (result) {
-      const outcome = await storeFetchResult(deps.db, watch, result);
-      let pair: PairRecord | null = null;
-      if (previous) {
-        const normalizedChanged = previous.contentHash !== outcome.snapshot.contentHash;
-        // Same pair-aware normalization as the detector, without ignore patterns.
-        const n = normalizedChanged
-          ? await normalizePairForWatch(
-              previous.contentMarkdown,
-              result.markdown,
-              [],
-              sharedRegexRunner(),
-            )
-          : null;
-        const blocks = n ? diffNormalized(n.previous, n.current).blocks.length : 0;
-        const alertedBlocks = outcome.change ? countBlocks(outcome.change.diff) : 0;
-        pair = {
-          previousAt: previous.fetchedAt.toISOString(),
-          rawChanged: previous.contentMarkdown !== result.markdown,
-          normalizedChanged,
-          changedBlocks: blocks,
-          suppressedBlocks: Math.max(0, blocks - alertedBlocks),
-          alerted: outcome.change !== null,
-          changeSummary: outcome.change?.summary ?? null,
-        };
-      }
+      const snapshotFile = deps.snapshots.write(site.url, round.id, result.markdown);
       record = {
         round: round.id,
         at,
@@ -306,8 +245,7 @@ export async function runRound(
         keyPhraseFound: phrasePresent(result.markdown, site.keyPhrase),
         creditsUsed: result.creditsUsed,
         creditsRemaining: result.creditsRemaining ?? null,
-        pair,
-        snapshotId: outcome.snapshot.id,
+        snapshotFile,
       };
     } else {
       const f = failure!;
@@ -326,8 +264,7 @@ export async function runRound(
         keyPhraseFound: null,
         creditsUsed: null, // counted as 1 against the cap
         creditsRemaining: null,
-        pair: null,
-        snapshotId: null,
+        snapshotFile: null,
       };
     }
     await deps.store.append(record);
@@ -337,8 +274,7 @@ export async function runRound(
     deps.log.info(
       `[${round.id}] ${record.ok ? 'ok ' : 'ERR'} ${site.url} ` +
         (record.ok
-          ? `${record.latencyMs} ms, ${record.markdownChars} chars, phrase ${record.keyPhraseFound ? 'found' : 'MISSING'}` +
-            (record.pair ? `, ${record.pair.alerted ? 'ALERT' : 'no alert'}` : ', baseline')
+          ? `${record.latencyMs} ms, ${record.markdownChars} chars, phrase ${record.keyPhraseFound ? 'found' : 'MISSING'}`
           : `${record.errorType}: ${record.errorMessage}`) +
         ` | credits: ${record.creditsUsed ?? '?'} used, ${record.creditsRemaining ?? '?'} left, ${total}/${cap} this run`,
     );
@@ -351,11 +287,6 @@ export async function runRound(
     }
   }
   return out;
-}
-
-function countBlocks(diff: unknown): number {
-  const d = diff as { blocks?: unknown[] } | null;
-  return Array.isArray(d?.blocks) ? d.blocks.length : 0;
 }
 
 /** When a round is due, measured from the start of round A. */

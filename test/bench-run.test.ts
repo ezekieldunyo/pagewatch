@@ -1,6 +1,9 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { FetchFailed, RateLimited } from '../src/contextdev/errors.js';
 import type { FetchResult, PageFetcher } from '../src/contextdev/types.js';
+import { assertReady, NotReadyForDetection, runDetection, score } from '../src/bench/detect.js';
+import { LabelStore, unlabelled } from '../src/bench/labels.js';
+import { buildPairs } from '../src/bench/pairs.js';
 import { MemoryResultsStore } from '../src/bench/results.js';
 import {
   BenchStopped,
@@ -12,9 +15,10 @@ import {
   runRound,
   type BenchDeps,
   type Clock,
-  type FetchRecord,
 } from '../src/bench/run.js';
 import type { Site } from '../src/bench/sites.js';
+import { MemorySnapshotStore, pageSlug } from '../src/bench/snapshot-files.js';
+import { PLAIN, renderDiff } from '../src/bench/textdiff.js';
 import { sharedRegexRunner } from '../src/diff/safe-regex.js';
 import { createTestDb } from './helpers.js';
 
@@ -66,7 +70,7 @@ const page = (markdown: string, creditsRemaining = 900): FetchResult => ({
 
 const quiet = { info: () => {}, warn: () => {} };
 const deps = (over: Partial<BenchDeps>): BenchDeps => ({
-  db,
+  snapshots: new MemorySnapshotStore(),
   fetcher: new ScriptedFetcher(() => page('# Install guide\n\nTop stories')),
   store: new MemoryResultsStore(),
   sites: SITES,
@@ -84,28 +88,23 @@ describe('phrasePresent', () => {
   });
 });
 
-describe('runRound', () => {
-  it('records each fetch with credits, phrase check and a pair verdict', async () => {
-    let version = 0;
-    const fetcher = new ScriptedFetcher((url) =>
-      url.includes('docs')
-        ? page(`# Install guide\n\nVersion ${version}`)
-        : page('# News\n\nTop stories\n\nUpdated 3 hours ago'),
-    );
+describe('runRound (collection only)', () => {
+  it('saves the page text locally and records measurements, never content or verdicts', async () => {
+    const snapshots = new MemorySnapshotStore();
     const store = new MemoryResultsStore();
-    const d = deps({ fetcher, store });
+    await runRound(deps({ snapshots, store }), ROUNDS[0]!);
 
-    await runRound(d, ROUNDS[0]!);
-    version = 1; // docs page really changes; the news page only changes its timestamp
-    const second = await runRound(d, ROUNDS[1]!);
-
-    expect(store.records()).toHaveLength(4);
-    const [docs, news] = second;
-    expect(docs).toMatchObject({ ok: true, keyPhraseFound: true, creditsRemaining: 900 });
-    expect(docs!.pair).toMatchObject({ rawChanged: true, normalizedChanged: true, alerted: true });
-    expect(news!.pair).toMatchObject({ rawChanged: false, alerted: false });
-    expect(store.records()[0]!.pair).toBeNull(); // first fetch is the baseline
-    expect(JSON.stringify(store.records())).not.toContain('Version 1'); // no page content
+    const [docs] = store.records();
+    expect(docs).toMatchObject({
+      ok: true,
+      keyPhraseFound: true,
+      creditsRemaining: 900,
+      snapshotFile: `${pageSlug(SITES[0]!.url)}/A.md`,
+    });
+    expect(snapshots.read(docs!.snapshotFile!)).toBe('# Install guide\n\nTop stories');
+    const json = JSON.stringify(store.records());
+    expect(json).not.toContain('Top stories'); // no page content in results
+    expect(json).not.toMatch(/alert|pair|changed/i); // no detector output
   });
 
   it('only fetches held-out pages in rounds D-F', async () => {
@@ -131,7 +130,11 @@ describe('runRound', () => {
       reason: 'cap_reached',
     });
     expect(fetcher.calls).toHaveLength(1);
-    expect(store.records()[0]).toMatchObject({ ok: false, errorType: 'http_5xx' });
+    expect(store.records()[0]).toMatchObject({
+      ok: false,
+      errorType: 'http_5xx',
+      snapshotFile: null,
+    });
     expect(creditsSpent(store.records())).toBe(1);
   });
 
@@ -169,13 +172,107 @@ describe('collect', () => {
     const store = new MemoryResultsStore();
     const fetcher = new ScriptedFetcher(() => page('Install guide'));
     await collect(deps({ clock, store, fetcher }), ROUNDS.slice(0, 2));
-    const times = store.records().map((r: FetchRecord) => `${r.round}@${r.at.slice(11, 16)}`);
+    const times = store.records().map((r) => `${r.round}@${r.at.slice(11, 16)}`);
     expect(times[0]).toBe('A@10:00');
     expect(times.filter((t) => t.startsWith('B'))[0]!.slice(2, 4)).toBe('14'); // +4 h
 
-    // Running again does nothing more.
     const calls = fetcher.calls.length;
     await collect(deps({ clock, store, fetcher }), ROUNDS.slice(0, 2));
     expect(fetcher.calls.length).toBe(calls);
+  });
+});
+
+/** Collect 3 rounds where the docs page really changes and the news page never does. */
+async function collectThreeRounds() {
+  const snapshots = new MemorySnapshotStore();
+  const store = new MemoryResultsStore();
+  let version = 1;
+  const fetcher = new ScriptedFetcher((url) =>
+    url.includes('docs')
+      ? page(`# Install guide\n\nRequires version ${version} or later.`)
+      : page('# News\n\nTop stories'),
+  );
+  const d = deps({ snapshots, store, fetcher });
+  for (const round of ROUNDS.slice(0, 3)) {
+    await runRound(d, round);
+    version++;
+  }
+  return { snapshots, store };
+}
+
+describe('pairs and labels', () => {
+  it('pairs consecutive fetches per page and marks byte-identical ones', async () => {
+    const { store } = await collectThreeRounds();
+    const pairs = buildPairs(store.records());
+    expect(pairs.map((p) => `${p.url}#${p.from.round}${p.to.round}:${p.identical}`).sort()).toEqual(
+      [
+        'https://docs.a.test/page#AB:false',
+        'https://docs.a.test/page#BC:false',
+        'https://news.b.test/#AB:true',
+        'https://news.b.test/#BC:true',
+      ],
+    );
+  });
+
+  it('only asks about changed pairs, and a label only counts for the content it was given for', async () => {
+    const { store } = await collectThreeRounds();
+    const pairs = buildPairs(store.records());
+    const labels = new LabelStore(null, 'test');
+    expect(unlabelled(pairs, labels)).toHaveLength(2);
+    labels.set(
+      pairs.find((p) => !p.identical)!,
+      'real',
+    );
+    expect(unlabelled(pairs, labels)).toHaveLength(1);
+
+    const changed = { ...pairs.find((p) => !p.identical)!, to: { ...pairs[0]!.to, hash: 'other' } };
+    expect(labels.get(changed)).toBeNull();
+  });
+});
+
+describe('renderDiff', () => {
+  it('shows changed lines with context and highlights the changed words', () => {
+    const before = 'a\nb\nPrice: $10 today\nc\nd\ne\nf\ng';
+    const after = 'a\nb\nPrice: $12 today\nc\nd\ne\nf\ng';
+    const { lines, stats } = renderDiff(before, after, PLAIN, 1);
+    expect(stats).toEqual({ added: 1, removed: 1, hunks: 1 });
+    expect(lines).toEqual([
+      '@@ line 2 @@',
+      '  b',
+      '- Price: $[-10-] today',
+      '+ Price: ${+12+} today',
+      '  c',
+    ]);
+  });
+});
+
+describe('detection gate and replay', () => {
+  it('refuses until every round is collected and every changed pair is labelled', async () => {
+    const { store } = await collectThreeRounds();
+    const labels = new LabelStore(null, 'test');
+    const three = ROUNDS.slice(0, 3);
+    expect(() => assertReady(store.records(), SITES, ROUNDS, labels)).toThrow(/round\(s\) D, E, F/);
+    expect(() => assertReady(store.records(), SITES, three, labels)).toThrow(NotReadyForDetection);
+    for (const p of unlabelled(buildPairs(store.records()), labels)) labels.set(p, 'real');
+    expect(() => assertReady(store.records(), SITES, three, labels)).not.toThrow();
+  });
+
+  it('runs the real pipeline on the pairs and scores it against the labels', async () => {
+    const { store, snapshots } = await collectThreeRounds();
+    const labels = new LabelStore(null, 'test');
+    const pairs = buildPairs(store.records());
+    const [first, second] = pairs.filter((p) => !p.identical);
+    labels.set(first!, 'real');
+    labels.set(second!, 'unsure');
+
+    const verdicts = await runDetection({ db, records: store.records(), snapshots, labels });
+    expect(verdicts).toHaveLength(4);
+    const docs = verdicts.filter((v) => v.url.includes('docs'));
+    expect(docs.every((v) => v.normalizedChanged && v.alerted)).toBe(true);
+    const news = verdicts.filter((v) => v.url.includes('news'));
+    expect(news.every((v) => v.labelSource === 'identical' && !v.alerted)).toBe(true);
+
+    // The unsure pair is left out of the score.
+    expect(score(verdicts, (v) => v.alerted)).toMatchObject({ tp: 1, fp: 0, fn: 0, tn: 2 });
   });
 });

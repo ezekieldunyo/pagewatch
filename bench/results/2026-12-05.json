@@ -18,8 +18,7 @@
       "keyPhraseFound": true,
       "creditsUsed": 1,
       "creditsRemaining": 997,
-      "pair": null,
-      "snapshotId": "7d6dcbc2-f0e9-476a-b4b9-9df9a4b1b401"
+      "snapshotFile": "docs.python.org_3_library_json.html-c9c50a50/A.md"
     },
     {
       "round": "A",
@@ -36,8 +35,7 @@
       "keyPhraseFound": true,
       "creditsUsed": 1,
       "creditsRemaining": 996,
-      "pair": null,
-      "snapshotId": "c3127dd3-a8b3-4f9d-b86c-afe3703ff6c9"
+      "snapshotFile": "developer.mozilla.org_en-US_docs_Web_HTTP_Reference_Headers_Cache-Control-9166d803/A.md"
     },
     {
       "round": "A",
@@ -54,8 +52,7 @@
       "keyPhraseFound": true,
       "creditsUsed": 1,
       "creditsRemaining": 995,
-      "pair": null,
-      "snapshotId": "37b51405-f3a2-4209-bcde-e2d99e1b4d79"
+      "snapshotFile": "doc.rust-lang.org_std_vec_struct.Vec.html-dd75d989/A.md"
     },
     {
       "round": "A",
@@ -72,8 +69,7 @@
       "keyPhraseFound": true,
       "creditsUsed": 1,
       "creditsRemaining": 994,
-      "pair": null,
-      "snapshotId": "cd2dd799-62cd-48ce-bc8d-63da876175a3"
+      "snapshotFile": "kubernetes.io_docs_concepts_workloads_pods-6ed556c1/A.md"
     },
     {
       "round": "A",
@@ -90,8 +86,7 @@
       "keyPhraseFound": true,
       "creditsUsed": 1,
       "creditsRemaining": 993,
-      "pair": null,
-      "snapshotId": "352a3630-c069-4ce5-9bdc-8946737b3051"
+      "snapshotFile": "docs.github.com_en_rest_rate-limit_rate-limit-60677294/A.md"
     },
     {
       "round": "A",
@@ -108,8 +103,7 @@
       "keyPhraseFound": true,
       "creditsUsed": 1,
       "creditsRemaining": 992,
-      "pair": null,
-      "snapshotId": "38245236-43ff-48d1-abc9-64075ff2a3ab"
+      "snapshotFile": "crates.io_crates_serde-232ec28a/A.md"
     },
     {
       "round": "A",
@@ -126,8 +120,7 @@
       "keyPhraseFound": true,
       "creditsUsed": 1,
       "creditsRemaining": 991,
-      "pair": null,
-      "snapshotId": "0f6c447f-3d2d-4500-8026-081cb8dfaebc"
+      "snapshotFile": "quotes.toscrape.com_js-5cc9e3a1/A.md"
     },
     {
       "round": "A",
@@ -144,8 +137,7 @@
       "keyPhraseFound": true,
       "creditsUsed": 1,
       "creditsRemaining": 990,
-      "pair": null,
-      "snapshotId": "8a1023a8-53fa-4161-81c6-cd3729316a3d"
+      "snapshotFile": "mastodon.social_Mastodon-23391634/A.md"
     },
     {
       "round": "A",
@@ -162,8 +154,7 @@
       "keyPhraseFound": true,
       "creditsUsed": 1,
       "creditsRemaining": 989,
-      "pair": null,
-      "snapshotId": "0a7adafa-c89e-44df-aff8-7011e2dc713a"
+      "snapshotFile": "bsky.app_profile_bsky.app-995dc237/A.md"
     },
     {
       "round": "A",
@@ -180,8 +171,7 @@
       "keyPhraseFound": true,
       "creditsUsed": 1,
       "creditsRemaining": 988,
-      "pair": null,
-      "snapshotId": "40bdabd8-7982-4704-ac16-7cb608f195ab"
+      "snapshotFile": "hn.algolia.com_q_crawler-57a14aef/A.md"
     },
     {
       "round": "A",
@@ -198,8 +188,7 @@
       "keyPhraseFound": true,
       "creditsUsed": 1,
       "creditsRemaining": 987,
-      "pair": null,
-      "snapshotId": "00764248-5fd1-45b0-a512-d5accaaad1bc"
+      "snapshotFile": "www.ifixit.com_products_pro-tech-toolkit-62ef0d06/A.md"
     },
     {
       "round": "A",
@@ -216,8 +205,7 @@
       "keyPhraseFound": true,
       "creditsUsed": 1,
       "creditsRemaining": 986,
-      "pair": null,
-      "snapshotId": "68561802-6c69-4776-81b2-0b10bfed7aa7"
+      "snapshotFile": "www.adafruit.com_product_5813-9928e4c8/A.md"
     },
     {
       "round": "A",
@@ -234,8 +222,7 @@
       "keyPhraseFound": true,
       "creditsUsed": 1,
       "creditsRemaining": 985,
-      "pair": null,
-      "snapshotId": "fe8991af-0f31-42db-bd16-801216c9a0e2"
+      "snapshotFile": "books.toscrape.com_catalogue_a-light-in-the-attic_1000_index.html-8496bf8d/A.md"
     },
     {
       "round": "A",
@@ -252,8 +239,7 @@
       "keyPhraseFound": true,
       "creditsUsed": 1,
       "creditsRemaining": 984,
-      "pair": null,
-      "snapshotId": "fcf6714d-bed1-46f7-aaf4-fb397dc483b4"
+      "snapshotFile": "web-scraping.dev_product_1-e06a7bd5/A.md"
     },
     {
       "round": "A",
@@ -270,8 +256,7 @@
       "keyPhraseFound": true,
       "creditsUsed": 1,
       "creditsRemaining": 983,
-      "pair": null,
-      "snapshotId": "0625eb9c-2eb7-4e03-a697-8149592a10b4"
+      "snapshotFile": "blog.rust-lang.org-9c64e8e3/A.md"
     },
     {
       "round": "A",
@@ -288,8 +273,7 @@
       "keyPhraseFound": true,
       "creditsUsed": 1,
       "creditsRemaining": 982,
-      "pair": null,
-      "snapshotId": "4a4218e7-adab-4fd9-8a0d-2c9b80e3896f"
+      "snapshotFile": "lwn.net-818f3a53/A.md"
     },
     {
       "round": "A",
@@ -306,8 +290,7 @@
       "keyPhraseFound": true,
       "creditsUsed": 1,
       "creditsRemaining": 981,
-      "pair": null,
-      "snapshotId": "5d7f4bfa-6dbd-4b5e-abad-a2ecd7836308"
+      "snapshotFile": "blog.cloudflare.com-859b46bf/A.md"
     },
     {
       "round": "A",
@@ -324,8 +307,7 @@
       "keyPhraseFound": true,
       "creditsUsed": 1,
       "creditsRemaining": 980,
-      "pair": null,
-      "snapshotId": "e8876427-a77b-4e04-a809-9a031f203311"
+      "snapshotFile": "simonwillison.net-8b0eaafe/A.md"
     },
     {
       "round": "A",
@@ -342,8 +324,7 @@
       "keyPhraseFound": true,
       "creditsUsed": 1,
       "creditsRemaining": 979,
-      "pair": null,
-      "snapshotId": "59c19929-d2ee-4465-9836-f86cf449d40b"
+      "snapshotFile": "blog.github.com_changelog-a0458053/A.md"
     }
   ]
 }

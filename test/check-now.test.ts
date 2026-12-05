@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/api/app.js';
 import { CreditLedger } from '../src/credits.js';
 import { changes, snapshots, watches } from '../src/db/schema.js';
@@ -32,7 +32,13 @@ const insertWatch = async () =>
   (await db.insert(watches).values({ url: 'https://example.com/' }).returning())[0]!;
 
 describe('POST /api/watches/:id/check', () => {
+  afterEach(() => vi.useRealTimers());
+
   it('queues one crawl and reports the estimated cost and remaining budget', async () => {
+    // Crawl job ids are per minute: pin the clock mid-minute so both clicks
+    // land in the same slot (otherwise this flakes near a minute boundary).
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(`${new Date().toISOString().slice(0, 16)}:30.000Z`));
     const w = await insertWatch();
     const res = await api({ method: 'POST', url: `/api/watches/${w.id}/check` });
     expect(res.statusCode).toBe(202);

@@ -28,6 +28,8 @@
     "bench:setup": "tsx src/scripts/bench-setup.ts",
     "bench:robots": "tsx src/scripts/bench-robots.ts",
     "bench:run": "tsx scripts/benchmark.ts",
+    "bench:label": "tsx scripts/label.ts",
+    "bench:detect": "tsx scripts/detect.ts",
     "webhook-receiver": "tsx scripts/webhook-receiver.ts"
   },
   "dependencies": {

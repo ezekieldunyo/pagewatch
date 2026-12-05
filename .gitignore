@@ -13,3 +13,6 @@ coverage/
 
 # Benchmark collector logs (local only)
 bench/logs/
+
+# Benchmark page snapshots: third-party content, local only (never commit)
+bench/snapshots/
