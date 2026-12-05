@@ -92,6 +92,7 @@ export class ContextDevFetcher implements PageFetcher {
       raw: body,
       latencyMs,
       creditsUsed: parsed.creditsConsumed ?? headerInt(res, 'x-credits-used'),
+      creditsRemaining: parsed.creditsRemaining,
     };
   }
 

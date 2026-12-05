@@ -1,0 +1,113 @@
+{
+  "$comment": "Approved 2026-12-05 (see docs/REPORT.md). Each page passed robots.txt for User-agent: * and a terms-of-use check, and its keyPhrase was confirmed in a real browser on 2026-12-05. keyPhrase is matched case-insensitively, ignoring whitespace and quote style. heldOut pages are also fetched in rounds D-F for the held-out corpus.",
+  "sites": [
+    {
+      "category": "docs",
+      "url": "https://docs.python.org/3/library/json.html",
+      "keyPhrase": "JSON encoder and decoder",
+      "heldOut": true
+    },
+    {
+      "category": "docs",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cache-Control",
+      "keyPhrase": "stale-while-revalidate"
+    },
+    {
+      "category": "docs",
+      "url": "https://doc.rust-lang.org/std/vec/struct.Vec.html",
+      "keyPhrase": "A contiguous growable array type"
+    },
+    {
+      "category": "docs",
+      "url": "https://kubernetes.io/docs/concepts/workloads/pods/",
+      "keyPhrase": "smallest deployable units"
+    },
+    {
+      "category": "docs",
+      "url": "https://docs.github.com/en/rest/rate-limit/rate-limit",
+      "keyPhrase": "Get rate limit status for the authenticated user"
+    },
+
+    {
+      "category": "spa",
+      "url": "https://crates.io/crates/serde",
+      "keyPhrase": "A generic serialization/deserialization framework",
+      "heldOut": true
+    },
+    {
+      "category": "spa",
+      "url": "https://quotes.toscrape.com/js/",
+      "keyPhrase": "The world as we have created it",
+      "heldOut": true
+    },
+    {
+      "category": "spa",
+      "url": "https://mastodon.social/@Mastodon",
+      "keyPhrase": "This is the primary account for the Mastodon project",
+      "heldOut": true
+    },
+    {
+      "category": "spa",
+      "url": "https://bsky.app/profile/bsky.app",
+      "keyPhrase": "official Bluesky account"
+    },
+    {
+      "category": "spa",
+      "url": "https://hn.algolia.com/?q=crawler",
+      "keyPhrase": "Web Crawler Bypasses Paywalls"
+    },
+
+    {
+      "category": "ecommerce",
+      "url": "https://www.ifixit.com/products/pro-tech-toolkit",
+      "keyPhrase": "Pro Tech Toolkit"
+    },
+    {
+      "category": "ecommerce",
+      "url": "https://www.adafruit.com/product/5813",
+      "keyPhrase": "Raspberry Pi 5 - 8 GB RAM",
+      "heldOut": true
+    },
+    {
+      "category": "ecommerce",
+      "url": "https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html",
+      "keyPhrase": "A Light in the Attic"
+    },
+    {
+      "category": "ecommerce",
+      "url": "https://web-scraping.dev/product/1",
+      "keyPhrase": "zesty orange and sweet cherry"
+    },
+
+    {
+      "category": "news",
+      "url": "https://blog.rust-lang.org/",
+      "keyPhrase": "Posts in 2026",
+      "heldOut": true
+    },
+    {
+      "category": "news",
+      "url": "https://lwn.net/",
+      "keyPhrase": "Posted",
+      "heldOut": true
+    },
+    {
+      "category": "news",
+      "url": "https://blog.cloudflare.com/",
+      "keyPhrase": "Technical deep dives, product updates",
+      "heldOut": true
+    },
+    {
+      "category": "news",
+      "url": "https://simonwillison.net/",
+      "keyPhrase": "Weblog",
+      "heldOut": true
+    },
+    {
+      "category": "news",
+      "url": "https://blog.github.com/changelog/",
+      "keyPhrase": "improvement",
+      "heldOut": true
+    }
+  ]
+}

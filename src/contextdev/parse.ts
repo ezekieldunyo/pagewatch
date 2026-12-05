@@ -4,6 +4,7 @@ import { ScrapeResponseSchema } from './types.js';
 export type ParsedScrape = {
   markdown: string;
   creditsConsumed: number | null;
+  creditsRemaining: number | null;
 };
 
 /**
@@ -33,5 +34,6 @@ export function parseScrapeResponse(body: unknown): ParsedScrape {
   return {
     markdown: markdown.data,
     creditsConsumed: key_metadata?.credits_consumed ?? null,
+    creditsRemaining: key_metadata?.credits_remaining ?? null,
   };
 }

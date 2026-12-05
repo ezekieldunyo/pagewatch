@@ -11,6 +11,8 @@ export type FetchResult = {
   raw: unknown;
   latencyMs: number;
   creditsUsed: number | null;
+  /** Account balance after this request, when the API reports it. */
+  creditsRemaining?: number | null;
 };
 
 // --- Context.dev wire format (POST /v1/web/scrape). See docs/contextdev-notes.md. ---

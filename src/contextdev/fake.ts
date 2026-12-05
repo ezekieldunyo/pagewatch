@@ -27,6 +27,7 @@ export class FakeFetcher implements PageFetcher {
       raw: fixture.response,
       latencyMs: fixture.latencyMs,
       creditsUsed: parsed.creditsConsumed,
+      creditsRemaining: parsed.creditsRemaining,
     };
   }
 }
