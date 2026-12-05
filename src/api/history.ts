@@ -12,7 +12,9 @@ import type { PgColumn } from 'drizzle-orm/pg-core';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import type { Db } from '../db/client.js';
+import type { StoredDiff } from '../crawl/changes.js';
 import { changes, snapshots, watches } from '../db/schema.js';
+import type { ChangeDetailDto } from '../shared/api.js';
 import { parseOrThrow } from './validation.js';
 
 const IdParams = z.object({ id: z.uuid() });
@@ -98,7 +100,17 @@ export function registerHistoryRoutes(app: FastifyInstance, db: Db): void {
     const { id } = parseOrThrow(IdParams, req.params);
     const [row] = await db.select().from(changes).where(eq(changes.id, id));
     if (!row) return notFound(reply, 'Change');
-    return { ...row, detectedAt: row.detectedAt.toISOString() };
+    const diff = row.diff as Partial<StoredDiff>;
+    const dto: ChangeDetailDto = {
+      id: row.id,
+      watchId: row.watchId,
+      fromSnapshotId: row.fromSnapshotId,
+      toSnapshotId: row.toSnapshotId,
+      detectedAt: row.detectedAt.toISOString(),
+      summary: row.summary,
+      diff: { blocks: diff.blocks ?? [], suppressed: diff.suppressed ?? [] },
+    };
+    return dto;
   });
 
   app.get('/watches/:id/snapshots', async (req, reply) => {

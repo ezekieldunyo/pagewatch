@@ -7,11 +7,12 @@ import { changes, watches } from '../src/db/schema.js';
 import { RegexRunner } from '../src/diff/safe-regex.js';
 import { createRedis } from '../src/redis.js';
 import { TEST_REDIS_URL } from './env.js';
-import { createTestDb, testSecrets } from './helpers.js';
+import { authed, createTestDb, testAppDeps } from './helpers.js';
 
 const { db, reset, close } = createTestDb();
 const redis = createRedis(TEST_REDIS_URL);
-const app = buildApp({ db, secrets: testSecrets, redis });
+const app = buildApp({ db, ...testAppDeps(), redis });
+const api = authed(app);
 const runner = new RegexRunner(100);
 
 beforeEach(async () => {
@@ -87,7 +88,7 @@ describe('per-watch ignore patterns', () => {
 
 describe('PATCH /watches/:id', () => {
   const patch = (id: string, payload: unknown) =>
-    app.inject({ method: 'PATCH', url: `/watches/${id}`, payload: payload as object });
+    api({ method: 'PATCH', url: `/api/watches/${id}`, payload: payload as object });
 
   it('updates ignore patterns, label, interval and active', async () => {
     const w = await insertWatch();
@@ -128,7 +129,7 @@ describe('PATCH /watches/:id', () => {
 
   it('exposes ignorePatterns on GET', async () => {
     const w = await insertWatch(['x\\d+']);
-    const res = await app.inject({ method: 'GET', url: `/watches/${w.id}` });
+    const res = await api({ method: 'GET', url: `/api/watches/${w.id}` });
     expect(res.json().ignorePatterns).toEqual(['x\\d+']);
     expect(await db.select().from(changes)).toHaveLength(0);
   });

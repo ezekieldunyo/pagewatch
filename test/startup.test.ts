@@ -37,3 +37,11 @@ describe.each(['src/server.ts', 'src/worker.ts'])('%s', (entry) => {
     );
   }, 40_000);
 });
+
+describe('src/server.ts', () => {
+  it('refuses to start in production without ADMIN_PASSWORD', () => {
+    const res = start('src/server.ts', { NODE_ENV: 'production', ADMIN_PASSWORD: '' });
+    expect(res.status).not.toBe(0);
+    expect(res.stderr).toMatch(/ADMIN_PASSWORD must be set when NODE_ENV=production/);
+  }, 40_000);
+});

@@ -1,8 +1,12 @@
+import type { Queue } from 'bullmq';
 import { desc, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import type { CreditLedger } from '../credits.js';
 import type { Db } from '../db/client.js';
 import { snapshots, watches, type Watch } from '../db/schema.js';
+import { enqueueCrawls, type CrawlJobData } from '../queue.js';
+import { ESTIMATED_CREDITS_PER_CHECK, type CheckNowDto, type WatchDto } from '../shared/api.js';
 import { MAX_PATTERNS, validatePattern } from '../diff/safe-regex.js';
 import { assertSafeUrl, UnsafeUrlError, type UrlSafetyOptions } from '../security/url-safety.js';
 import { parseOrThrow } from './validation.js';
@@ -44,7 +48,17 @@ const latestSnapshotAt = sql<Date | null>`(
   select max(s.fetched_at) from snapshots s where s.watch_id = "watches"."id"
 )`.mapWith(snapshots.fetchedAt);
 
-function toDto(w: Omit<Watch, 'lastEnqueuedAt'> & { latestSnapshotAt: Date | null }) {
+const changesLast7Days = sql<number>`(
+  select count(*) from changes c
+  where c.watch_id = "watches"."id" and c.detected_at > now() - interval '7 days'
+)`.mapWith(Number);
+
+type WatchRow = Omit<Watch, 'lastEnqueuedAt'> & {
+  latestSnapshotAt: Date | null;
+  changesLast7Days: number;
+};
+
+function toDto(w: WatchRow): WatchDto {
   return {
     id: w.id,
     url: w.url,
@@ -57,14 +71,21 @@ function toDto(w: Omit<Watch, 'lastEnqueuedAt'> & { latestSnapshotAt: Date | nul
     lastError: w.lastError,
     ignorePatterns: w.ignorePatterns,
     latestSnapshotAt: w.latestSnapshotAt?.toISOString() ?? null,
+    changesLast7Days: w.changesLast7Days,
   };
 }
 
-export function registerWatchRoutes(
-  app: FastifyInstance,
-  db: Db,
-  urlSafety: UrlSafetyOptions = {},
-): void {
+export type WatchRouteDeps = {
+  db: Db;
+  urlSafety?: UrlSafetyOptions;
+  /** For POST /watches/:id/check. Without it, that route answers 501. */
+  crawlQueue?: Queue<CrawlJobData>;
+  /** Checked before a manual crawl, so "Check now" can't overspend the daily budget. */
+  credits?: CreditLedger;
+};
+
+export function registerWatchRoutes(app: FastifyInstance, deps: WatchRouteDeps): void {
+  const { db, urlSafety = {} } = deps;
   const selectWatch = () =>
     db
       .select({
@@ -79,6 +100,7 @@ export function registerWatchRoutes(
         lastError: watches.lastError,
         ignorePatterns: watches.ignorePatterns,
         latestSnapshotAt,
+        changesLast7Days,
       })
       .from(watches);
 
@@ -105,7 +127,9 @@ export function registerWatchRoutes(
         ignorePatterns: body.ignorePatterns,
       })
       .returning();
-    return reply.code(201).send(toDto({ ...created!, latestSnapshotAt: null }));
+    return reply
+      .code(201)
+      .send(toDto({ ...created!, latestSnapshotAt: null, changesLast7Days: 0 }));
   });
 
   app.get('/watches', async () => {
@@ -146,4 +170,40 @@ export function registerWatchRoutes(
     }
     return reply.code(204).send();
   });
+
+  /**
+   * "Check now": queue one crawl for this watch, outside its schedule. It uses
+   * the same job ID scheme as the scheduler, so a double click (or a click
+   * during a scheduled crawl in the same minute) queues one crawl, not two.
+   */
+  app.post(
+    '/watches/:id/check',
+    { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const { id } = parseOrThrow(IdParams, req.params);
+      const [w] = await db.select({ id: watches.id }).from(watches).where(eq(watches.id, id));
+      if (!w) return reply.code(404).send({ error: 'not_found', message: 'Watch not found' });
+      if (!deps.crawlQueue) {
+        return reply
+          .code(501)
+          .send({ error: 'not_configured', message: 'Crawling is not configured' });
+      }
+      const status = deps.credits ? await deps.credits.status() : null;
+      if (status && status.remaining < ESTIMATED_CREDITS_PER_CHECK) {
+        return reply.code(409).send({
+          error: 'budget_exhausted',
+          message: `Today's credit budget (${status.budget}) is used up. Try again after midnight UTC.`,
+        });
+      }
+      const now = new Date();
+      const queued = (await enqueueCrawls(deps.crawlQueue, [id], now)) > 0;
+      if (queued) await db.update(watches).set({ lastEnqueuedAt: now }).where(eq(watches.id, id));
+      const body: CheckNowDto = {
+        queued,
+        estimatedCredits: ESTIMATED_CREDITS_PER_CHECK,
+        credits: status ? { remaining: status.remaining, budget: status.budget } : null,
+      };
+      return reply.code(202).send(body);
+    },
+  );
 }

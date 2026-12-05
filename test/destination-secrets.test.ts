@@ -12,7 +12,7 @@ import { destinations } from '../src/db/schema.js';
 import { createRedis } from '../src/redis.js';
 import { SecretBox, SecretBoxError } from '../src/security/secret-box.js';
 import { TEST_REDIS_URL } from './env.js';
-import { createTestDb, testSecrets } from './helpers.js';
+import { authed, createTestDb, testAppDeps, testSecrets } from './helpers.js';
 
 const { db, reset, close } = createTestDb();
 const redis = createRedis(TEST_REDIS_URL);
@@ -20,11 +20,12 @@ const slackSend = vi.fn<Channel['send']>(async () => ({ ok: true, status: 200 })
 const resolve = vi.fn(async () => [{ address: '93.184.215.14', family: 4 }]);
 const app = buildApp({
   db,
-  secrets: testSecrets,
+  ...testAppDeps(),
   redis,
   channels: { slack: { send: slackSend } },
   destinationUrlSafety: { resolve },
 });
+const api = authed(app);
 
 const SLACK_URL = 'https://hooks.slack.com/services/T000/B000/SECRETTOKEN';
 
@@ -43,14 +44,14 @@ const row = async (id: string) =>
 
 describe('destination credentials at rest', () => {
   it('stores webhook secrets and Slack URLs encrypted, never in plaintext', async () => {
-    const hook = await app.inject({
+    const hook = await api({
       method: 'POST',
-      url: '/destinations',
+      url: '/api/destinations',
       payload: { type: 'webhook', config: { url: 'https://hooks.example.com/x' } },
     });
-    const slack = await app.inject({
+    const slack = await api({
       method: 'POST',
-      url: '/destinations',
+      url: '/api/destinations',
       payload: { type: 'slack', config: { url: SLACK_URL } },
     });
     const { id: hookId, secret } = hook.json();
@@ -66,7 +67,7 @@ describe('destination credentials at rest', () => {
     expect(openDestination(testSecrets, storedSlack).config).toEqual({ url: SLACK_URL });
 
     // The test send decrypts before handing the destination to the channel.
-    await app.inject({ method: 'POST', url: `/destinations/${slackId}/test` });
+    await api({ method: 'POST', url: `/api/destinations/${slackId}/test` });
     expect(slackSend.mock.calls[0]![0].config).toEqual({ url: SLACK_URL });
     expect(await countUnsealedDestinations(db)).toBe(0);
   });

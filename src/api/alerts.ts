@@ -20,6 +20,7 @@ import {
 } from '../db/schema.js';
 import { SecretBoxError, type SecretBox } from '../security/secret-box.js';
 import { UnsafeUrlError, type UrlSafetyOptions } from '../security/url-safety.js';
+import type { DeliveryDto, DestinationDto } from '../shared/api.js';
 import { parseOrThrow } from './validation.js';
 
 export type AlertRouteDeps = {
@@ -57,13 +58,13 @@ const ListDeliveriesQuery = z
  * path segment are always `https://hooks.slack.com/services`, so the API shows
  * that fixed prefix without decrypting anything.
  */
-function publicConfig(d: Destination): unknown {
-  if (d.type !== 'slack') return d.config;
+function publicConfig(d: Destination): DestinationDto['config'] {
+  if (d.type !== 'slack') return d.config as DestinationDto['config'];
   return { url: 'https://hooks.slack.com/services/…' };
 }
 
 /** `d` may be sealed or opened: the DTO never includes the secret or the Slack URL. */
-function destinationDto(d: Destination) {
+function destinationDto(d: Destination): DestinationDto {
   return {
     id: d.id,
     watchId: d.watchId,
@@ -75,7 +76,7 @@ function destinationDto(d: Destination) {
   };
 }
 
-function deliveryDto(d: Delivery) {
+function deliveryDto(d: Delivery): DeliveryDto {
   return {
     id: d.id,
     changeId: d.changeId,
@@ -158,7 +159,9 @@ export function registerAlertRoutes(app: FastifyInstance, deps: AlertRouteDeps):
     return reply.code(204).send();
   });
 
-  app.post('/destinations/:id/test', async (req, reply) => {
+  // Our server makes an outbound request on demand here, so cap how often.
+  const testRateLimit = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } };
+  app.post('/destinations/:id/test', testRateLimit, async (req, reply) => {
     const { id } = parseOrThrow(IdParams, req.params);
     const [dest] = await db.select().from(destinations).where(eq(destinations.id, id));
     if (!dest) return reply.code(404).send(notFound('Destination'));

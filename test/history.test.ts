@@ -6,11 +6,12 @@ import { crawlWatch } from '../src/crawl/snapshot.js';
 import { snapshots, watches } from '../src/db/schema.js';
 import { createRedis } from '../src/redis.js';
 import { TEST_REDIS_URL } from './env.js';
-import { createTestDb, testSecrets } from './helpers.js';
+import { authed, createTestDb, testAppDeps } from './helpers.js';
 
 const { db, reset, close } = createTestDb();
 const redis = createRedis(TEST_REDIS_URL);
-const app = buildApp({ db, secrets: testSecrets, redis });
+const app = buildApp({ db, ...testAppDeps(), redis });
+const api = authed(app);
 
 beforeEach(async () => {
   await reset();
@@ -21,7 +22,7 @@ afterAll(async () => {
   await close();
 });
 
-const get = (url: string) => app.inject({ method: 'GET', url });
+const get = (url: string) => api({ method: 'GET', url });
 const UNKNOWN = '00000000-0000-4000-8000-000000000000';
 
 async function insertWatch() {
@@ -63,7 +64,7 @@ describe('GET /watches/:id/changes', () => {
   it('lists changes newest first, with summaries and no diff', async () => {
     const w = await insertWatch();
     await crawlPages(w.id, ['# A\n\none', '# A\n\ntwo', '# A\n\nthree']);
-    const res = await get(`/watches/${w.id}/changes`);
+    const res = await get(`/api/watches/${w.id}/changes`);
     expect(res.statusCode).toBe(200);
     const body = res.json();
     expect(body.changes).toHaveLength(2);
@@ -83,18 +84,18 @@ describe('GET /watches/:id/changes', () => {
       ['# A', ...Array.from({ length: i + 1 }, (_, k) => `paragraph number ${k}`)].join('\n\n'),
     );
     await crawlPages(w.id, versions);
-    const { ids, pages } = await collect(`/watches/${w.id}/changes`, 'changes', 3);
+    const { ids, pages } = await collect(`/api/watches/${w.id}/changes`, 'changes', 3);
     expect(ids).toHaveLength(7);
     expect(new Set(ids).size).toBe(7);
     expect(pages).toBe(3);
   });
 
   it('returns 404 for an unknown watch and 400 for a bad cursor or limit', async () => {
-    expect((await get(`/watches/${UNKNOWN}/changes`)).statusCode).toBe(404);
+    expect((await get(`/api/watches/${UNKNOWN}/changes`)).statusCode).toBe(404);
     const w = await insertWatch();
-    expect((await get(`/watches/${w.id}/changes?cursor=garbage`)).statusCode).toBe(400);
-    expect((await get(`/watches/${w.id}/changes?limit=0`)).statusCode).toBe(400);
-    expect((await get(`/watches/${w.id}/changes?limit=101`)).statusCode).toBe(400);
+    expect((await get(`/api/watches/${w.id}/changes?cursor=garbage`)).statusCode).toBe(400);
+    expect((await get(`/api/watches/${w.id}/changes?limit=0`)).statusCode).toBe(400);
+    expect((await get(`/api/watches/${w.id}/changes?limit=101`)).statusCode).toBe(400);
   });
 });
 
@@ -102,8 +103,8 @@ describe('GET /changes/:id', () => {
   it('returns the full diff', async () => {
     const w = await insertWatch();
     await crawlPages(w.id, ['# Pricing\n\n$29/month', '# Pricing\n\n$35/month']);
-    const list = (await get(`/watches/${w.id}/changes`)).json();
-    const res = await get(`/changes/${list.changes[0].id}`);
+    const list = (await get(`/api/watches/${w.id}/changes`)).json();
+    const res = await get(`/api/changes/${list.changes[0].id}`);
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({
       watchId: w.id,
@@ -116,7 +117,7 @@ describe('GET /changes/:id', () => {
   });
 
   it('returns 404 for an unknown change', async () => {
-    expect((await get(`/changes/${UNKNOWN}`)).statusCode).toBe(404);
+    expect((await get(`/api/changes/${UNKNOWN}`)).statusCode).toBe(404);
   });
 });
 
@@ -124,7 +125,7 @@ describe('GET /watches/:id/snapshots', () => {
   it('lists snapshots without the raw API response', async () => {
     const w = await insertWatch();
     await crawlPages(w.id, ['# A\n\none', '# A\n\ntwo']);
-    const body = (await get(`/watches/${w.id}/snapshots`)).json();
+    const body = (await get(`/api/watches/${w.id}/snapshots`)).json();
     expect(body.snapshots).toHaveLength(2);
     expect(body.snapshots[0]).toMatchObject({
       contentMarkdown: '# A\n\ntwo',
@@ -151,12 +152,12 @@ describe('GET /watches/:id/snapshots', () => {
         when content_markdown = 'v4' then '2026-12-04 10:00:00.123400+00'::timestamptz
         else '2026-12-04 10:00:00.123900+00'::timestamptz end
       where watch_id = ${w.id}`);
-    const { ids } = await collect(`/watches/${w.id}/snapshots`, 'snapshots', 2);
+    const { ids } = await collect(`/api/watches/${w.id}/snapshots`, 'snapshots', 2);
     expect(ids).toHaveLength(6);
     expect(new Set(ids).size).toBe(6);
   });
 
   it('returns 404 for an unknown watch', async () => {
-    expect((await get(`/watches/${UNKNOWN}/snapshots`)).statusCode).toBe(404);
+    expect((await get(`/api/watches/${UNKNOWN}/snapshots`)).statusCode).toBe(404);
   });
 });

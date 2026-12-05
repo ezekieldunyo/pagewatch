@@ -4,7 +4,7 @@ import { buildApp } from '../src/api/app.js';
 import { snapshots } from '../src/db/schema.js';
 import { createRedis } from '../src/redis.js';
 import { TEST_REDIS_URL } from './env.js';
-import { createTestDb, testSecrets } from './helpers.js';
+import { authed, createTestDb, testAppDeps } from './helpers.js';
 
 const testDb = createTestDb();
 const redis = createRedis(TEST_REDIS_URL);
@@ -17,7 +17,8 @@ const urlSafety = {
     throw new Error(`getaddrinfo ENOTFOUND ${host}`);
   },
 };
-const app = buildApp({ db: testDb.db, secrets: testSecrets, redis, urlSafety });
+const app = buildApp({ db: testDb.db, ...testAppDeps(), redis, urlSafety });
+const api = authed(app);
 
 beforeAll(async () => {
   await app.ready();
@@ -32,7 +33,7 @@ afterAll(async () => {
 });
 
 async function createWatch(body: Record<string, unknown>) {
-  return app.inject({ method: 'POST', url: '/watches', payload: body });
+  return api({ method: 'POST', url: '/api/watches', payload: body });
 }
 
 describe('POST /watches', () => {
@@ -83,14 +84,14 @@ describe('POST /watches', () => {
     const res = await createWatch({ url });
     expect(res.statusCode).toBe(400);
     expect(res.json()).toMatchObject({ error: 'unsafe_url', reason });
-    const list = await app.inject({ method: 'GET', url: '/watches' });
+    const list = await api({ method: 'GET', url: '/api/watches' });
     expect(list.json().watches).toHaveLength(0);
   });
 
   it('rejects malformed JSON with 400', async () => {
-    const res = await app.inject({
+    const res = await api({
       method: 'POST',
-      url: '/watches',
+      url: '/api/watches',
       headers: { 'content-type': 'application/json' },
       payload: '{nope',
     });
@@ -102,7 +103,7 @@ describe('GET /watches', () => {
   it('lists watches, newest first', async () => {
     await createWatch({ url: 'https://a.example.com' });
     await createWatch({ url: 'https://b.example.com' });
-    const res = await app.inject({ method: 'GET', url: '/watches' });
+    const res = await api({ method: 'GET', url: '/api/watches' });
     expect(res.statusCode).toBe(200);
     expect(res.json().watches.map((w: { url: string }) => w.url)).toEqual([
       'https://b.example.com/',
@@ -126,21 +127,21 @@ describe('GET /watches/:id', () => {
       })),
     );
 
-    const res = await app.inject({ method: 'GET', url: `/watches/${id}` });
+    const res = await api({ method: 'GET', url: `/api/watches/${id}` });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({ id, latestSnapshotAt: newer.toISOString() });
   });
 
   it('returns 404 for an unknown id', async () => {
-    const res = await app.inject({
+    const res = await api({
       method: 'GET',
-      url: '/watches/00000000-0000-4000-8000-000000000000',
+      url: '/api/watches/00000000-0000-4000-8000-000000000000',
     });
     expect(res.statusCode).toBe(404);
   });
 
   it('returns 400 for a malformed id', async () => {
-    const res = await app.inject({ method: 'GET', url: '/watches/not-a-uuid' });
+    const res = await api({ method: 'GET', url: '/api/watches/not-a-uuid' });
     expect(res.statusCode).toBe(400);
   });
 });
@@ -152,16 +153,16 @@ describe('DELETE /watches/:id', () => {
       .insert(snapshots)
       .values({ watchId: id, contentMarkdown: 'x', contentHash: 'h', latencyMs: 1 });
 
-    const res = await app.inject({ method: 'DELETE', url: `/watches/${id}` });
+    const res = await api({ method: 'DELETE', url: `/api/watches/${id}` });
     expect(res.statusCode).toBe(204);
-    expect((await app.inject({ method: 'GET', url: `/watches/${id}` })).statusCode).toBe(404);
+    expect((await api({ method: 'GET', url: `/api/watches/${id}` })).statusCode).toBe(404);
     expect(await testDb.db.select().from(snapshots)).toHaveLength(0);
   });
 
   it('returns 404 for an unknown id', async () => {
-    const res = await app.inject({
+    const res = await api({
       method: 'DELETE',
-      url: '/watches/00000000-0000-4000-8000-000000000000',
+      url: '/api/watches/00000000-0000-4000-8000-000000000000',
     });
     expect(res.statusCode).toBe(404);
   });
@@ -182,7 +183,7 @@ describe('GET /health', () => {
       lazyConnect: true,
     });
     deadRedis.on('error', () => {});
-    const sick = buildApp({ db: testDb.db, secrets: testSecrets, redis: deadRedis });
+    const sick = buildApp({ db: testDb.db, ...testAppDeps(), redis: deadRedis });
     try {
       const res = await sick.inject({ method: 'GET', url: '/health' });
       expect(res.statusCode).toBe(503);

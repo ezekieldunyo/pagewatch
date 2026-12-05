@@ -28,6 +28,12 @@ const EnvSchema = z
     EMAIL_FROM: z.string().min(3).max(320).default('Pagewatch <pagewatch@localhost>'),
     // DEV ONLY: let alert destinations use localhost, private addresses and any port.
     DEV_ALLOW_PRIVATE_DESTINATIONS: z.stringbool().default(false),
+    // Dashboard/API password for the single admin user. Required in production
+    // (the server refuses to start without it); empty means "not set".
+    ADMIN_PASSWORD: z.preprocess(
+      (v) => (v === '' ? undefined : v),
+      z.string().min(12, 'must be at least 12 characters').max(1024).optional(),
+    ),
     // AES-256-GCM key for webhook secrets and Slack URLs at rest: 32 bytes, base64.
     SECRETS_ENCRYPTION_KEY: z.string().refine((v) => parseKey(v) !== null, {
       message:

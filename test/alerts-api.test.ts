@@ -7,7 +7,7 @@ import { changes, deliveries, destinations, snapshots, watches } from '../src/db
 import { createBullConnection } from '../src/queue.js';
 import { createRedis } from '../src/redis.js';
 import { TEST_REDIS_URL } from './env.js';
-import { createTestDb, testSecrets } from './helpers.js';
+import { authed, createTestDb, testAppDeps } from './helpers.js';
 
 const PREFIX = 'pagewatch-test';
 const { db, reset, close } = createTestDb();
@@ -21,12 +21,13 @@ const PUBLIC_IP = '93.184.215.14';
 const resolve = vi.fn(async (_host: string) => [{ address: PUBLIC_IP, family: 4 }]);
 const app = buildApp({
   db,
-  secrets: testSecrets,
+  ...testAppDeps(),
   redis,
   channels,
   deliverQueue,
   destinationUrlSafety: { resolve },
 });
+const api = authed(app);
 
 beforeEach(async () => {
   await reset();
@@ -43,14 +44,14 @@ afterAll(async () => {
   await close();
 });
 
-const post = (url: string, payload?: object) => app.inject({ method: 'POST', url, payload });
-const get = (url: string) => app.inject({ method: 'GET', url });
+const post = (url: string, payload?: object) => api({ method: 'POST', url, payload });
+const get = (url: string) => api({ method: 'GET', url });
 const UNKNOWN = '00000000-0000-4000-8000-000000000000';
 const SLACK_URL = 'https://hooks.slack.com/services/T000/B000/SECRETTOKEN';
 
 describe('POST /destinations', () => {
   it('creates a webhook and returns its secret once', async () => {
-    const res = await post('/destinations', {
+    const res = await post('/api/destinations', {
       type: 'webhook',
       config: { url: 'https://hooks.example.com/pagewatch' },
     });
@@ -66,7 +67,7 @@ describe('POST /destinations', () => {
     expect(body.secret).toMatch(/^whsec_/);
     expect(resolve).toHaveBeenCalledWith('hooks.example.com');
 
-    const list = (await get('/destinations')).json();
+    const list = (await get('/api/destinations')).json();
     expect(list.destinations).toHaveLength(1);
     expect(JSON.stringify(list)).not.toContain(body.secret);
     expect(list.destinations[0]).not.toHaveProperty('secret');
@@ -74,7 +75,7 @@ describe('POST /destinations', () => {
 
   it('can scope a destination to one watch', async () => {
     const [w] = await db.insert(watches).values({ url: 'https://example.com/' }).returning();
-    const res = await post('/destinations', {
+    const res = await post('/api/destinations', {
       type: 'email',
       watchId: w!.id,
       config: { to: 'me@example.com' },
@@ -82,8 +83,8 @@ describe('POST /destinations', () => {
     expect(res.statusCode).toBe(201);
     expect(res.json()).toMatchObject({ watchId: w!.id, signed: false });
     expect(res.json()).not.toHaveProperty('secret');
-    expect((await get(`/destinations?watchId=${w!.id}`)).json().destinations).toHaveLength(1);
-    expect((await get(`/destinations?watchId=${UNKNOWN}`)).json().destinations).toHaveLength(0);
+    expect((await get(`/api/destinations?watchId=${w!.id}`)).json().destinations).toHaveLength(1);
+    expect((await get(`/api/destinations?watchId=${UNKNOWN}`)).json().destinations).toHaveLength(0);
   });
 
   it('rejects webhook URLs that point at private or internal addresses', async () => {
@@ -93,12 +94,12 @@ describe('POST /destinations', () => {
       'http://localhost/hook',
       'https://hooks.example.com:8443/hook',
     ]) {
-      const res = await post('/destinations', { type: 'webhook', config: { url } });
+      const res = await post('/api/destinations', { type: 'webhook', config: { url } });
       expect(res.statusCode, url).toBe(400);
       expect(res.json().error).toBe('unsafe_url');
     }
     resolve.mockResolvedValueOnce([{ address: '10.1.2.3', family: 4 }]);
-    const res = await post('/destinations', {
+    const res = await post('/api/destinations', {
       type: 'webhook',
       config: { url: 'https://internal.example.com/hook' },
     });
@@ -108,12 +109,12 @@ describe('POST /destinations', () => {
 
   it('only accepts Slack URLs on https://hooks.slack.com, and hides them in lists', async () => {
     for (const url of ['https://evil.example/services/x', 'http://hooks.slack.com/services/x']) {
-      const res = await post('/destinations', { type: 'slack', config: { url } });
+      const res = await post('/api/destinations', { type: 'slack', config: { url } });
       expect(res.statusCode, url).toBe(400);
     }
-    const ok = await post('/destinations', { type: 'slack', config: { url: SLACK_URL } });
+    const ok = await post('/api/destinations', { type: 'slack', config: { url: SLACK_URL } });
     expect(ok.statusCode).toBe(201);
-    const list = (await get('/destinations')).json();
+    const list = (await get('/api/destinations')).json();
     expect(list.destinations[0].config).toEqual({ url: 'https://hooks.slack.com/services/…' });
     expect(JSON.stringify(list)).not.toContain('SECRETTOKEN');
   });
@@ -127,9 +128,11 @@ describe('POST /destinations', () => {
       { type: 'webhook' },
     ];
     for (const payload of bad) {
-      expect((await post('/destinations', payload)).statusCode, JSON.stringify(payload)).toBe(400);
+      expect((await post('/api/destinations', payload)).statusCode, JSON.stringify(payload)).toBe(
+        400,
+      );
     }
-    const res = await post('/destinations', {
+    const res = await post('/api/destinations', {
       type: 'email',
       watchId: UNKNOWN,
       config: { to: 'me@example.com' },
@@ -141,21 +144,17 @@ describe('POST /destinations', () => {
 describe('DELETE /destinations/:id', () => {
   it('deletes, then 404s', async () => {
     const { id } = (
-      await post('/destinations', { type: 'email', config: { to: 'me@example.com' } })
+      await post('/api/destinations', { type: 'email', config: { to: 'me@example.com' } })
     ).json();
-    expect((await app.inject({ method: 'DELETE', url: `/destinations/${id}` })).statusCode).toBe(
-      204,
-    );
-    expect((await app.inject({ method: 'DELETE', url: `/destinations/${id}` })).statusCode).toBe(
-      404,
-    );
+    expect((await api({ method: 'DELETE', url: `/api/destinations/${id}` })).statusCode).toBe(204);
+    expect((await api({ method: 'DELETE', url: `/api/destinations/${id}` })).statusCode).toBe(404);
   });
 });
 
 describe('POST /destinations/:id/test', () => {
   async function webhook() {
     return (
-      await post('/destinations', {
+      await post('/api/destinations', {
         type: 'webhook',
         config: { url: 'https://hooks.example.com/' },
       })
@@ -165,7 +164,7 @@ describe('POST /destinations/:id/test', () => {
   it('sends a test event and reports the result', async () => {
     const { id } = await webhook();
     webhookSend.mockResolvedValueOnce({ ok: true, status: 204 });
-    const res = await post(`/destinations/${id}/test`);
+    const res = await post(`/api/destinations/${id}/test`);
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({ delivered: true, responseStatus: 204, error: null });
     const [dest, message] = webhookSend.mock.calls[0]!;
@@ -176,7 +175,7 @@ describe('POST /destinations/:id/test', () => {
   it('reports a failed test send', async () => {
     const { id } = await webhook();
     webhookSend.mockResolvedValueOnce({ ok: false, status: 500, error: 'HTTP 500', retry: 'yes' });
-    expect((await post(`/destinations/${id}/test`)).json()).toMatchObject({
+    expect((await post(`/api/destinations/${id}/test`)).json()).toMatchObject({
       delivered: false,
       responseStatus: 500,
       error: 'HTTP 500',
@@ -184,11 +183,11 @@ describe('POST /destinations/:id/test', () => {
   });
 
   it('404s for an unknown destination, 501 for an unconfigured channel', async () => {
-    expect((await post(`/destinations/${UNKNOWN}/test`)).statusCode).toBe(404);
+    expect((await post(`/api/destinations/${UNKNOWN}/test`)).statusCode).toBe(404);
     const { id } = (
-      await post('/destinations', { type: 'email', config: { to: 'me@example.com' } })
+      await post('/api/destinations', { type: 'email', config: { to: 'me@example.com' } })
     ).json();
-    expect((await post(`/destinations/${id}/test`)).statusCode).toBe(501);
+    expect((await post(`/api/destinations/${id}/test`)).statusCode).toBe(501);
   });
 });
 
@@ -236,8 +235,8 @@ describe('deliveries', () => {
 
   it('lists deliveries, filtered by status', async () => {
     const { failed } = await seedDeliveries();
-    expect((await get('/deliveries')).json().deliveries).toHaveLength(3);
-    const res = (await get('/deliveries?status=failed')).json();
+    expect((await get('/api/deliveries')).json().deliveries).toHaveLength(3);
+    const res = (await get('/api/deliveries?status=failed')).json();
     expect(res.deliveries).toEqual([
       expect.objectContaining({
         id: failed.id,
@@ -246,12 +245,12 @@ describe('deliveries', () => {
         lastError: 'HTTP 500',
       }),
     ]);
-    expect((await get('/deliveries?status=nope')).statusCode).toBe(400);
+    expect((await get('/api/deliveries?status=nope')).statusCode).toBe(400);
   });
 
   it('retries a failed delivery: resets it and queues a job', async () => {
     const { failed } = await seedDeliveries();
-    const res = await post(`/deliveries/${failed.id}/retry`);
+    const res = await post(`/api/deliveries/${failed.id}/retry`);
     expect(res.statusCode).toBe(202);
     expect(res.json()).toMatchObject({ status: 'pending', attempts: 0, lastError: null });
     expect(await deliverQueue.getJob(deliveryJobId(failed.id))).toBeDefined();
@@ -259,8 +258,8 @@ describe('deliveries', () => {
 
   it('refuses to retry a delivered or pending delivery, 404s an unknown one', async () => {
     const { delivered, pending } = await seedDeliveries();
-    expect((await post(`/deliveries/${delivered.id}/retry`)).statusCode).toBe(409);
-    expect((await post(`/deliveries/${pending.id}/retry`)).statusCode).toBe(409);
-    expect((await post(`/deliveries/${UNKNOWN}/retry`)).statusCode).toBe(404);
+    expect((await post(`/api/deliveries/${delivered.id}/retry`)).statusCode).toBe(409);
+    expect((await post(`/api/deliveries/${pending.id}/retry`)).statusCode).toBe(409);
+    expect((await post(`/api/deliveries/${UNKNOWN}/retry`)).statusCode).toBe(404);
   });
 });
