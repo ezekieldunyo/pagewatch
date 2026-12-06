@@ -42,6 +42,29 @@ Claude Code appends one section here at the end of each day (see CLAUDE.md).
     - Unknown: whether the footnote's absence is a Context.dev extraction
       variation or something the site served. Check the docs' build or
       version info if it matters.
+  - **Second extraction edge case: embedded-video titles come and go.**
+    Noted by the user on 2026-12-06, while labelling. Confirmed against the
+    snapshots.
+    - Page: `simonwillison.net` (homepage).
+    - Round E's extraction adds a `Play: <video title>` line under each of 5
+      existing posts with YouTube embeds. Round D has none of these lines.
+    - Apart from those lines, the posts are identical between D and E.
+    - The `Play:` lines also vary in other rounds:
+
+      | Round | `Play:` lines | Notes                                |
+      | ----- | ------------- | ------------------------------------ |
+      | A     | 0             |                                      |
+      | B     | 4             | Same 3 videos, one listed twice      |
+      | C     | 4             | Same as B                            |
+      | D     | 0             |                                      |
+      | E     | 5             | B's 3 videos (once each) plus 2 more |
+
+    - So, like the Python footnote, this is a change in extraction output
+      with no change on the page.
+    - Separate, site-side noise on the same page: the "On [tags]" line near
+      the top shows a different set of tags in every round, A to E. This is
+      the site rotating content, not extraction. It is the only other D→E
+      difference.
 - **Day 7 (started early, 2026-12-05):** done so far:
   - CI workflow, LICENSE (MIT), CONTRIBUTING.md and SECURITY.md (`58ac0d6`).
     CI hasn't run yet: there's no GitHub remote. The badge goes in with the
