@@ -27,6 +27,21 @@ Claude Code appends one section here at the end of each day (see CLAUDE.md).
     fetch only the 10 held-out pages.
   - Still to do: write `pnpm analyze`, build the charts and finish
     REPORT.md once detection has run.
+  - **Edge case for the report: extraction varies on a page that didn't
+    change.** Noted by the user on 2026-12-06, while labelling.
+    - Page: `docs.python.org/3/library/json.html`.
+    - In rounds A, B and C the extracted Markdown ends at an empty
+      "Footnotes" heading. The three snapshots are byte-identical, 37,062
+      bytes each.
+    - Round D also has the footnote under it, the RFC 7159 errata note
+      about U+2028/U+2029. That adds 314 bytes, and nothing else differs.
+    - The page itself very likely didn't change.
+    - So the C→D difference most likely comes from extraction, not the
+      site. The report should treat it as a case where a "change" comes from
+      the fetch pipeline rather than the page.
+    - Unknown: whether the footnote's absence is a Context.dev extraction
+      variation or something the site served. Check the docs' build or
+      version info if it matters.
 - **Day 7 (started early, 2026-12-05):** done so far:
   - CI workflow, LICENSE (MIT), CONTRIBUTING.md and SECURITY.md (`58ac0d6`).
     CI hasn't run yet: there's no GitHub remote. The badge goes in with the
