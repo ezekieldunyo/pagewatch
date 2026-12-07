@@ -21,6 +21,10 @@ Claude Code appends one section here at the end of each day (see CLAUDE.md).
   `pnpm bench:detect` and `pnpm analyze` fill in the v2 column of REPORT.md
   3.4, whatever it shows. Changing a rule because of these pairs would make
   them development data too.
+- **Test v2 on new sites (from the report):** held-out set 2 reuses the
+  pages v2 was written from, so it only shows v2 holding up over time on
+  them. A third held-out set of never-seen pages, frozen before any fetch and
+  labelled blind, would test generalization to other sites.
 - **Still open from the report:** a churn warm-up for new watches, and
   per-watch `excludeSelectors` passed to Context.dev (Bluesky's "suggested
   accounts" box, iFixit's widgets: the 3 day-6 false alerts v2 doesn't fix).

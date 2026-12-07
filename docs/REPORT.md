@@ -10,8 +10,9 @@ noise on pairs of snapshots taken over 48 hours.
 It reports two versions of the noise rules. **Rules v1** were evaluated on a
 held-out set and did not generalize (precision 46.2%). **Rules v2** fix the
 four causes found there, and are being evaluated on a **new** held-out set
-collected after they were frozen; the two results are shown side by side in
-[3.4](#34-rules-v1-and-v2-side-by-side).
+collected after they were frozen: new snapshots of the same 10 pages, so it
+tests v2 over time on those pages, not on unseen sites. The two results are
+shown side by side in [3.4](#34-rules-v1-and-v2-side-by-side).
 
 Day-6 data collected 2026-12-05 03:52 UTC to 2026-12-07 03:53 UTC. Every number in a
 generated block below comes from committed files and is rebuilt by
@@ -22,7 +23,7 @@ generated block below comes from committed files and is rebuilt by
 <!-- analyze:tldr -->
 
 - **Rules v1 on held-out set 1 (the first result):** on 50 consecutive snapshot pairs from 10 pages, labelled blind before the detector ran, Pagewatch alerted on 6/6 real changes (recall 100.0%) with precision 46.2%: 7 false alerts out of 43 noise pairs. The noise rules did not generalize to these pages.
-- **Rules v2 on new pages (held-out set 2):** pending. The same 10 pages are being collected again (4 rounds about 6 hours apart), after rules v2 were frozen, and will be labelled blind before the detector runs.
+- **Rules v2 on new snapshots (held-out set 2):** pending. The same 10 pages are being collected again (4 rounds about 6 hours apart), after rules v2 were frozen, and will be labelled blind before the detector runs. This tests v2 over time on the pages it was written from, not on unseen sites.
 - **Rules v2 were built from held-out set 1**, which is therefore now a development set ("dev set 2"). On it, v2 has 0 false alerts instead of 7, with recall 100.0%; that shows the rules do what they were written for, not that they generalize.
 - **Fetching:** 87/87 day-6 fetches succeeded and the key phrase was found in 87 of them, across docs, SPAs, shops and news (19 pages), at 1 credit per fetch.
 
@@ -126,6 +127,12 @@ keeps them visible rather than hiding them:
   blind to the detector, and only then does `pnpm bench:detect` run, with
   both rules versions. No rule is changed because of these pairs; any later
   change would make them development data too.
+- **What held-out set 2 can and can't show.** Its snapshots are new, but its
+  pages are not: they are the same 10 pages whose noise types (counters,
+  compact times, the tag line, reordered lists) informed v2. So it tests
+  whether v2 keeps working **over time on those pages**, as their content
+  moves on. It does not test whether v2 generalizes **to unseen sites** with
+  other kinds of noise; that needs a set of new pages (section 8).
 
 | Held-out set 2 | Pages | When (from the first fetch) | Pairs                 |
 | -------------- | ----: | --------------------------- | --------------------- |
@@ -336,6 +343,10 @@ there. It says nothing about new pages; that is 3.6's job.
 
 ### 3.6 Held-out set 2 (the v2 result)
 
+New snapshots of the same 10 pages, so this measures v2 over time on the pages
+it was written from, not on unseen sites (see
+[the protocol change](#protocol-change-after-the-first-result-2026-12-07)).
+
 <!-- analyze:heldout2 -->
 
 _Pending: held-out set 2 is being collected (`pnpm bench:run status`). Its pairs are labelled blind with `pnpm bench:label` before `pnpm bench:detect` runs, and this block fills in with `pnpm analyze` after that._
@@ -521,13 +532,17 @@ alert from there.
 
 1. **Finish the v2 evaluation**: label held-out set 2 blind, run the
    detector, and report the v2 column of 3.4 whatever it shows.
-2. **Context.dev monitors as a trigger** (section 7), verifying the
+2. **Test v2 on new sites.** Held-out set 2 reuses the pages v2 was written
+   from. A third held-out set of pages Pagewatch has never seen, chosen and
+   frozen before any fetch and labelled blind the same way, would show
+   whether the rules generalize to other sites and other kinds of noise.
+3. **Context.dev monitors as a trigger** (section 7), verifying the
    `X-Context-Signature` header on incoming webhooks.
-3. **Churn warm-up** for new watches.
-4. **Per-watch `excludeSelectors`**, passed to Context.dev, so known noisy
+4. **Churn warm-up** for new watches.
+5. **Per-watch `excludeSelectors`**, passed to Context.dev, so known noisy
    regions (a tag cloud, a "suggested accounts" box) are dropped at the
    source.
-5. **A `fetch_attempts` table**, so the dashboard shows failed fetches and
+6. **A `fetch_attempts` table**, so the dashboard shows failed fetches and
    their latency, not only successful snapshots.
 
 ## Reproducing these numbers

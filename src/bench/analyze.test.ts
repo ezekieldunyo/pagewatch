@@ -187,6 +187,7 @@ describe('renderSections', () => {
     expect(sections.tldr).toContain('1 false alert out of 1 noise pairs');
     expect(sections.tldr).toContain('now a development set');
     expect(sections.tldr).toContain('held-out set 2):** pending');
+    expect(sections.tldr).toContain('not on unseen sites');
     expect(sections['v1-result']).toContain('| Pagewatch (v1) | 2 |');
     expect(sections.devset2).toContain('| Pagewatch, rules v2 | 2 | 100.0% (1/1)');
     expect(sections.unsure).toContain('news.example A→B | other day-6');

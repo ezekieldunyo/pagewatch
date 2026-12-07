@@ -333,21 +333,24 @@ export function renderSections(input: AnalysisInput): Record<string, string> {
   const v2Bullet = (() => {
     if (!ready || !set2v1 || !set2v2) {
       return (
-        '- **Rules v2 on new pages (held-out set 2):** pending. The same 10 pages are being ' +
+        '- **Rules v2 on new snapshots (held-out set 2):** pending. The same 10 pages are being ' +
         'collected again (4 rounds about 6 hours apart), after rules v2 were frozen, and ' +
-        'will be labelled blind before the detector runs.'
+        'will be labelled blind before the detector runs. This tests v2 over time on the ' +
+        'pages it was written from, not on unseen sites.'
       );
     }
     const s2 = score(set2v2, pagewatch);
     const s2v1 = score(set2v1, pagewatch);
     const c2 = labelCounts(set2v2);
     return (
-      `- **Rules v2 on new pages (held-out set 2, main v2 result):** on ${c2.pairs} new pairs ` +
+      `- **Rules v2 on new snapshots of the same pages (held-out set 2, main v2 result):** on ${c2.pairs} new pairs ` +
       `labelled blind, Pagewatch with rules v2 had precision ${pct(s2.precision)} ` +
       `(${frac(s2.tp, s2.tp + s2.fp)}) and recall ${pct(s2.recall)} ` +
       `(${frac(s2.tp, s2.tp + s2.fn)}), with ${plural(s2.fp, 'false alert', 'false alerts')} ` +
       `out of ${s2.fp + s2.tn} noise pairs. Rules v1 on the same pairs: precision ` +
-      `${pct(s2v1.precision)}, recall ${pct(s2v1.recall)}, ${plural(s2v1.fp, 'false alert', 'false alerts')}.`
+      `${pct(s2v1.precision)}, recall ${pct(s2v1.recall)}, ${plural(s2v1.fp, 'false alert', 'false alerts')}. ` +
+      'These are the pages whose noise v2 was written from, so this shows v2 holding up over ' +
+      'time on them, not on unseen sites.'
     );
   })();
 
