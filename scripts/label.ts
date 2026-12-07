@@ -4,7 +4,8 @@
  *
  * One pair at a time: a plain before/after diff with the changed words
  * highlighted, then one question. Answers are saved after each pair, so you
- * can quit (q) and resume any time; new pairs appear as rounds finish.
+ * can quit (q, Ctrl+C or Ctrl+D) and resume any time; new pairs appear as
+ * rounds finish.
  * Byte-identical pairs are skipped: nothing changed, so no label is needed.
  *
  *   pnpm bench:label            label what's left
@@ -12,6 +13,7 @@
  */
 import { createInterface } from 'node:readline/promises';
 import { readFileSync } from 'node:fs';
+import { ask } from '../src/bench/prompt.js';
 import { LABELS, LabelStore, QUESTION, unlabelled, type Label } from '../src/bench/labels.js';
 import { buildPairs, type Pair } from '../src/bench/pairs.js';
 import { latestResultsPath, labelsPath, snapshotsRoot } from '../src/bench/paths.js';
@@ -63,6 +65,7 @@ function header(
 }
 
 let quit = false;
+let interrupted = false;
 for (let i = 0; i < todo.length && !quit; i++) {
   const p = todo[i]!;
   const { lines, stats } = renderDiff(files.read(p.from.file), files.read(p.to.file), ANSI);
@@ -80,13 +83,16 @@ for (let i = 0; i < todo.length && !quit; i++) {
       shown < lines.length
         ? `Enter = more diff (${lines.length - shown} lines left), a = all, `
         : '';
-    const answer = (
-      await rl.question(
-        `\n${QUESTION}\n  r = real change   n = noise   u = unsure\n  ${more}f = file paths, q = save and quit\n> `,
-      )
-    )
-      .trim()
-      .toLowerCase();
+    const reply = await ask(
+      rl,
+      `\n${QUESTION}\n  r = real change   n = noise   u = unsure\n  ${more}f = file paths, q = save and quit\n> `,
+    );
+    if (reply === null) {
+      // Ctrl+C / Ctrl+D: same as q. Every earlier answer is already on disk.
+      quit = interrupted = true;
+      break;
+    }
+    const answer = reply.trim().toLowerCase();
     if (answer === '' && shown < lines.length) showMore();
     else if (answer === 'a') showMore(true);
     else if (answer === 'f') {
@@ -103,6 +109,7 @@ for (let i = 0; i < todo.length && !quit; i++) {
 rl.close();
 
 const left = unlabelled(pairs, store).length;
+if (interrupted) console.log('\nStopped. The pair on screen was not labelled.');
 console.log(
   left === 0
     ? '\nAll current pairs are labelled. Saved. Run `pnpm bench:detect` once every round is in.'
