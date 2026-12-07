@@ -21,7 +21,7 @@ import { heldOutChart, latencyChart } from './charts.js';
 import type { PairVerdict } from './detect.js';
 import { allResultsPaths, detectPath, SITES_FILE } from './paths.js';
 import type { ResultsFile } from './results.js';
-import { planOf } from './run.js';
+import { pagesForRound, planOf, PLANS } from './run.js';
 import { SitesFileSchema } from './sites.js';
 
 export const REPORT_FILE = 'docs/REPORT.md';
@@ -77,8 +77,15 @@ export function loadAnalysisInput(): AnalysisInput {
   const day6 = runs.find((r) => r.plan === 'day6');
   if (!day6) throw new Error('No day-6 run in bench/results/.');
   if (!day6.verdicts.v1) throw new NoDetectionYet(detectPath(day6.runId, 'v1'));
-  const heldout2 = runs.filter((r) => r.plan === 'heldout2').at(-1) ?? null;
   const sites = SitesFileSchema.parse(JSON.parse(readFileSync(SITES_FILE, 'utf8'))).sites;
+  // A run still being collected is local-only (its file is committed when it
+  // finishes), so it stays out of the report until then.
+  const complete = (r: RunData) =>
+    PLANS[r.plan].rounds.every(
+      (round) =>
+        r.records.filter((x) => x.round === round.id).length >= pagesForRound(sites, round).length,
+    );
+  const heldout2 = runs.filter((r) => r.plan === 'heldout2' && complete(r)).at(-1) ?? null;
   return { day6, heldout2, sites, corpus: loadCorpus() };
 }
 
