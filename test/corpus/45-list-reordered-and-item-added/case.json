@@ -1,0 +1,7 @@
+{
+  "changed": true,
+  "note": "Guard: reordering is ignored, but an added item still shows",
+  "diffIncludes": [
+    "#async"
+  ]
+}

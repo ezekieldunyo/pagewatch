@@ -1,0 +1,7 @@
+{
+  "changed": true,
+  "note": "Guard: in a numbered list, order is the content (a ranking)",
+  "diffIncludes": [
+    "Beta"
+  ]
+}

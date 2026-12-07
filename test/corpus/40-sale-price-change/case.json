@@ -1,0 +1,7 @@
+{
+  "changed": true,
+  "note": "Guard: a price is a number but not a counter",
+  "diffIncludes": [
+    "$34.95"
+  ]
+}

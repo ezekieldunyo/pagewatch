@@ -1,0 +1,7 @@
+{
+  "changed": true,
+  "note": "Guard: stock left is a number a watcher cares about",
+  "diffIncludes": [
+    "Only 2 left"
+  ]
+}

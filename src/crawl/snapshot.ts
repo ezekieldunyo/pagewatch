@@ -4,7 +4,7 @@ import type { PageFetcher } from '../contextdev/client.js';
 import type { Db } from '../db/client.js';
 import { snapshots, watches, type Change, type Snapshot, type Watch } from '../db/schema.js';
 import type { FetchResult } from '../contextdev/types.js';
-import { normalize } from '../diff/normalize.js';
+import { CURRENT_RULES, normalize, type RulesVersion } from '../diff/normalize.js';
 import { sharedRegexRunner, type RegexRunner } from '../diff/safe-regex.js';
 import { normalizeForWatch, normalizePairForWatch } from '../diff/watch-normalize.js';
 import { detectAndStoreChange } from './changes.js';
@@ -68,17 +68,19 @@ export async function crawlWatch(
  * Store an already-fetched page as a snapshot, detect changes against the
  * previous one and mark the watch `ok`, in one transaction. Makes no API
  * calls. `crawlWatch` uses it after fetching; `pnpm seed:demo` uses it
- * directly with scripted page versions.
+ * directly with scripted page versions. `rules` is only ever set by the
+ * benchmark, to replay snapshots with an older version of the noise rules.
  */
 export async function storeFetchResult(
   db: Db,
   watch: Watch,
   result: FetchResult,
   runner: RegexRunner = sharedRegexRunner(),
+  rules: RulesVersion = CURRENT_RULES,
 ): Promise<CrawlOutcome> {
   const watchId = watch.id;
   const patterns = watch.ignorePatterns;
-  const current = await normalizeForWatch(result.markdown, patterns, runner);
+  const current = await normalizeForWatch(result.markdown, patterns, runner, rules);
   let ignoreSkipped = current.ignoreSkipped;
 
   return db.transaction(async (tx) => {
@@ -101,7 +103,7 @@ export async function storeFetchResult(
       .returning();
     const change = await detectAndStoreChange(tx, previous ?? null, snapshot!, {
       normalizePair: async (prevMd, curMd) => {
-        const pair = await normalizePairForWatch(prevMd, curMd, patterns, runner);
+        const pair = await normalizePairForWatch(prevMd, curMd, patterns, runner, rules);
         ignoreSkipped ||= pair.ignoreSkipped;
         return pair;
       },

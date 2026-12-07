@@ -12,9 +12,25 @@
  *                            tokens; dates and times only after a volatile
  *                            label ("Last updated", "Published") or in a footer
  *   6. removeBoilerplate     drop short matching blocks and whole sections
+ *
+ * Rules v2 (2026-12-07) adds, per block, after step 5:
+ *   maskCounters         "1,204 downloads", "comments: 14", a bare "1402"
+ *   maskCompactTimes     "[2d](...)", "· 5h", "45m ago"
+ *   collapseLinkList     a rotating line of 3+ short links into one section
+ *                        of a site (a tag cloud)
+ * and, after step 6:
+ *   sortListRuns         unordered list items compared as a set, not in order
+ *
+ * `rules: 'v1'` gives the day-3 pipeline without them, so the benchmark can
+ * compare both versions on the same snapshots.
  */
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
+
+export const RULES_VERSIONS = ['v1', 'v2'] as const;
+export type RulesVersion = (typeof RULES_VERSIONS)[number];
+/** The rules the app uses. */
+export const CURRENT_RULES: RulesVersion = 'v2';
 
 // --- 1. whitespace and Markdown formatting -----------------------------------
 
@@ -159,6 +175,141 @@ export function maskVolatile(text: string, opts: MaskOptions = {}): string {
     });
   }
   return out;
+}
+
+// --- v2: counters, compact times, link lists ---------------------------------
+
+/**
+ * Nouns for things that are only counted: a change in how many there are is
+ * not a change in the page. Deliberately excludes stock, seats, prices, and
+ * anything else where the number itself is what a watcher wants.
+ */
+const COUNT_NOUN =
+  '(?:downloads?|installs?|comments?|replies|reply|reviews?|ratings?|results?|followers?|following|' +
+  'posts?|toots?|stars?|views?|likes?|favou?rites?|boosts?|reblogs?|reposts?|shares?|' +
+  'subscribers?|members?|watchers?|forks?|votes?|upvotes?|points?|visits?|visitors?|' +
+  'readers?|answers?|versions?|dependents?)';
+/** 7, 1,204, 3.4K. Not after a currency sign or a version-ish "v". */
+const COUNT_NUM = '(?<![\\w$€£¥.,])\\d[\\d,.]*(?:[kKmMbB](?![\\w]))?';
+
+/**
+ * The same nouns when the number comes after them. "Version" is left out:
+ * "version 2" and "Version: 1.4" name a version, they don't count anything.
+ */
+const COUNT_NOUN_BEFORE = COUNT_NOUN.replace('|versions?', '');
+
+const COUNTERS: [RegExp, string][] = [
+  // 1,204 downloads / 9,871,002 Downloads all time / 1,204 recent downloads
+  [new RegExp(`${COUNT_NUM}(?=\\s+(?:[A-Za-z]+\\s+)?${COUNT_NOUN}\\b)`, 'gi'), '{count}'],
+  // comments: 14 / votes=3
+  [new RegExp(`\\b(${COUNT_NOUN_BEFORE})(\\s*[:=]\\s*)${COUNT_NUM}(?![\\w])`, 'gi'), '$1$2{count}'],
+  // reviews 1288: without a colon only after a plural ("post 3" can be a name)
+  [new RegExp(`\\b(${COUNT_NOUN_BEFORE})(?<=s)(\\s+)${COUNT_NUM}(?![\\w])`, 'gi'), '$1$2{count}'],
+];
+
+/** A block that is nothing but a number ("1402", "3.2K"), outside lists of steps. */
+const BARE_NUMBER = /^\(?\d[\d,.]*\s?[kKmMbB]?\)?$/;
+
+/** Mask counted quantities. Prices, stock levels and versions are left alone. */
+export function maskCounters(text: string): string {
+  if (BARE_NUMBER.test(text.trim())) return '{count}';
+  return COUNTERS.reduce((acc, [re, ph]) => acc.replace(re, ph), text);
+}
+
+const UNIT = '(?:s|m|min|h|hr|d|w|wk|mo|y|yr)';
+const COMPACT_TIMES: [RegExp, string][] = [
+  // 45m ago, 2h ago
+  [new RegExp(`\\b\\d{1,3}\\s?${UNIT}\\s+ago\\b`, 'g'), '{ago}'],
+  // a link whose whole text is an age: [2d](https://...)
+  [new RegExp(`\\[\\s*\\d{1,3}\\s?${UNIT}\\s*\\]`, 'g'), '[{ago}]'],
+  // after a separator: "dana · 5h", "Mastodon • 3d"
+  [new RegExp(`([•·|]\\s*)\\d{1,3}\\s?${UNIT}(?![\\w])`, 'g'), '$1{ago}'],
+];
+
+/**
+ * Mask compact relative times ("2d", "5h", "1mo"). Only where they can't be
+ * anything else: as a whole link text, after a • · | separator, before "ago",
+ * or as the whole block. "3m long" (a length) is left alone. Lower case only:
+ * "2D" and "4K" are not times.
+ */
+export function maskCompactTimes(text: string): string {
+  if (new RegExp(`^\\d{1,3}\\s?${UNIT}$`).test(text.trim())) return '{ago}';
+  return COMPACT_TIMES.reduce((acc, [re, ph]) => acc.replace(re, ph), text);
+}
+
+const MD_LINK = /\[([^\]]*)\]\((https?:\/\/[^)\s]+)(?:\s+(?:"[^"]*"|'[^']*'))?\)/g;
+/** Text around the links that still counts as "a line of links" ("On", "Tags:"). */
+const MAX_LINK_LIST_EXTRA_CHARS = 15;
+const MAX_LINK_LIST_AVG_TEXT = 30;
+const MIN_LINK_LIST_LINKS = 3;
+
+/**
+ * A line of 3+ short links into the same section of one site (e.g. all under
+ * `/tags/`), with almost no other text, is a rotating sample like a tag cloud.
+ * It becomes one placeholder naming that section, so a different sample of
+ * tags is not a change. A list of headlines is one link per item, and a
+ * sentence with links has more text, so neither is affected.
+ */
+export function collapseLinkList(text: string): string {
+  const links = [...text.matchAll(MD_LINK)];
+  if (links.length < MIN_LINK_LIST_LINKS) return text;
+  const extra = text
+    .replace(MD_LINK, '')
+    .replace(/^(?:-|\d+\.)\s+/, '')
+    .replace(/[\s,;|•·/()]+/g, '');
+  if (extra.length > MAX_LINK_LIST_EXTRA_CHARS) return text;
+  const avg = links.reduce((n, m) => n + m[1]!.length, 0) / links.length;
+  if (avg > MAX_LINK_LIST_AVG_TEXT) return text;
+  const sections = new Set(
+    links.map((m) => {
+      try {
+        const u = new URL(m[2]!);
+        const first = u.pathname.split('/').filter(Boolean)[0];
+        return first ? `${u.hostname}/${first}/` : null;
+      } catch {
+        return null;
+      }
+    }),
+  );
+  if (sections.size !== 1 || sections.has(null)) return text;
+  const prefix = /^(?:-|\d+\.)\s+/.exec(text)?.[0] ?? '';
+  return `${prefix}{link list: ${[...sections][0]}}`;
+}
+
+/**
+ * Unordered list items are compared as a set: each run of consecutive `- `
+ * items in one section is sorted, so the same items in a new order are no
+ * change, while an added or removed item still is. Numbered lists keep their
+ * order, because there the order is the content (a ranking, steps).
+ */
+export function sortListRuns(blocks: Block[]): Block[] {
+  const out: Block[] = [];
+  let run: Block[] = [];
+  const flush = () => {
+    out.push(...run.sort((a, b) => (a.text < b.text ? -1 : a.text > b.text ? 1 : 0)));
+    run = [];
+  };
+  for (const b of blocks) {
+    const unordered = b.kind === 'list-item' && b.text.startsWith('- ');
+    if (unordered && (run.length === 0 || run[0]!.section === b.section)) {
+      run.push(b);
+      continue;
+    }
+    flush();
+    if (unordered) run.push(b);
+    else out.push(b);
+  }
+  flush();
+  return out;
+}
+
+/** The v2 per-block steps, in order. Code blocks are left as they are. */
+export function applyV2Masks(block: Block): Block {
+  if (block.kind === 'code') return block;
+  const plain = block.text.replace(/^(?:-|\d+\.)\s+/, '');
+  const prefix = block.text.slice(0, block.text.length - plain.length);
+  const text = collapseLinkList(prefix + maskCounters(maskCompactTimes(plain)));
+  return text === block.text ? block : { ...block, text };
 }
 
 const THEMATIC_BREAK = /^(?:-{3,}|\*{3,}|_{3,})$/;
@@ -338,16 +489,26 @@ export function prepareText(markdown: string): string {
 }
 
 /** Steps 4-6, on text that has been through `prepareText` (and ignore patterns). */
-export function finishNormalize(text: string, boilerplate?: BoilerplateRules): Normalized {
+export function finishNormalize(
+  text: string,
+  boilerplate?: BoilerplateRules,
+  version: RulesVersion = CURRENT_RULES,
+): Normalized {
   const rules = boilerplate ?? (defaultRules ??= loadBoilerplate());
   const raw = splitBlocks(text);
   const footer = footerStart(raw);
-  const masked = raw.map((b, i) => ({ ...b, text: maskVolatile(b.text, { footer: i >= footer }) }));
-  const blocks = removeBoilerplate(masked, rules);
+  let masked = raw.map((b, i) => ({ ...b, text: maskVolatile(b.text, { footer: i >= footer }) }));
+  if (version === 'v2') masked = masked.map(applyV2Masks);
+  let blocks = removeBoilerplate(masked, rules);
+  if (version === 'v2') blocks = sortListRuns(blocks);
   return { text: blocks.map((b) => b.text).join('\n\n'), blocks };
 }
 
 /** The whole pipeline, without per-watch ignore patterns. */
-export function normalize(markdown: string, boilerplate?: BoilerplateRules): Normalized {
-  return finishNormalize(prepareText(markdown), boilerplate);
+export function normalize(
+  markdown: string,
+  boilerplate?: BoilerplateRules,
+  version: RulesVersion = CURRENT_RULES,
+): Normalized {
+  return finishNormalize(prepareText(markdown), boilerplate, version);
 }

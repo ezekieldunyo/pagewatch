@@ -1,0 +1,7 @@
+{
+  "changed": true,
+  "note": "Guard: \"3m\" in product text is a length, not \"3 minutes\"",
+  "diffIncludes": [
+    "2m"
+  ]
+}

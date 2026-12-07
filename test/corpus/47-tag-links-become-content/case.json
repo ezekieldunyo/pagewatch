@@ -1,0 +1,7 @@
+{
+  "changed": true,
+  "note": "Guard: a sentence with a couple of links is content, not a link list",
+  "diffIncludes": [
+    "deprecated"
+  ]
+}

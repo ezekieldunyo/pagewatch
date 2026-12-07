@@ -1,0 +1,7 @@
+{
+  "changed": true,
+  "note": "Guard: a new release version is a real change",
+  "diffIncludes": [
+    "v1.0.229"
+  ]
+}
