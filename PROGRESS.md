@@ -11,64 +11,24 @@ Claude Code appends one section here at the end of each day (see CLAUDE.md).
 | 3   | Normalization and change detection          | done        |
 | 4   | Alerts: webhooks, Slack, email              | done        |
 | 5   | Dashboard                                   | done        |
-| 6   | Measurements and write-up                   | in progress |
+| 6   | Measurements and write-up                   | done        |
 | 7   | Polish, demo, launch                        | in progress |
 
 ## Notes for later
 
-- **Day 6 (in progress, 2026-12-05):** the benchmark collector runs rounds
-  A–F on schedule. Round A is done (19 of 19 OK, 19 credits). Resume it with
-  `pnpm bench:run collect` and check it with `pnpm bench:run status`.
-  - The user labels every changed pair themselves, with `pnpm bench:label`.
-  - `pnpm bench:detect` runs only after every round is in and every pair is
-    labelled.
-  - Collection no longer runs the detector, so the labels stay blind.
-  - Credit plan: 3 × 19 + 3 × 10 = 87 credits, under the 100 cap. Rounds D–F
-    fetch only the 10 held-out pages.
-  - Still to do: write `pnpm analyze`, build the charts and finish
-    REPORT.md once detection has run.
-  - **Edge case for the report: extraction varies on a page that didn't
-    change.** Noted by the user on 2026-12-06, while labelling.
-    - Page: `docs.python.org/3/library/json.html`.
-    - In rounds A, B and C the extracted Markdown ends at an empty
-      "Footnotes" heading. The three snapshots are byte-identical, 37,062
-      bytes each.
-    - Round D also has the footnote under it, the RFC 7159 errata note
-      about U+2028/U+2029. That adds 314 bytes, and nothing else differs.
-    - The page itself very likely didn't change.
-    - So the C→D difference most likely comes from extraction, not the
-      site. The report should treat it as a case where a "change" comes from
-      the fetch pipeline rather than the page.
-    - Unknown: whether the footnote's absence is a Context.dev extraction
-      variation or something the site served. Check the docs' build or
-      version info if it matters.
-  - **Second extraction edge case: embedded-video titles come and go.**
-    Noted by the user on 2026-12-06, while labelling. Confirmed against the
-    snapshots.
-    - Page: `simonwillison.net` (homepage).
-    - Round E's extraction adds a `Play: <video title>` line under each of 5
-      existing posts with YouTube embeds. Round D has none of these lines.
-    - Apart from those lines, the posts are identical between D and E.
-    - The `Play:` lines also vary in other rounds:
-
-      | Round | `Play:` lines | Notes                                |
-      | ----- | ------------- | ------------------------------------ |
-      | A     | 0             |                                      |
-      | B     | 4             | Same 3 videos, one listed twice      |
-      | C     | 4             | Same as B                            |
-      | D     | 0             |                                      |
-      | E     | 5             | B's 3 videos (once each) plus 2 more |
-
-    - So, like the Python footnote, this is a change in extraction output
-      with no change on the page.
-    - Separate, site-side noise on the same page: the "On [tags]" line near
-      the top shows a different set of tags in every round, A to E. This is
-      the site rotating content, not extraction. It is the only other D→E
-      difference.
+- **After day 6 (detection improvements, from the report):** the held-out
+  noise was live counters, compact relative times ("2d"), rotating sidebar
+  content and reordered lists (REPORT.md section 4). Candidates: a counter
+  rule or per-watch "ignore numbers", compact relative times, a churn
+  warm-up for new watches, order-insensitive list comparison, and per-watch
+  `excludeSelectors` passed to Context.dev. The day-6 pairs can't judge
+  these any more (rules built from them): collect a new held-out set first.
 - **Day 7 (started early, 2026-12-05):** done so far:
   - CI workflow, LICENSE (MIT), CONTRIBUTING.md and SECURITY.md (`58ac0d6`).
-    CI hasn't run yet: there's no GitHub remote. The badge goes in with the
-    README rewrite.
+    The repo is on GitHub (private) and CI passes; the actions are on their
+    Node 24 releases and the README has the CI badge (`0b329c7`).
+    Still open: enable private vulnerability reporting (SECURITY.md points
+    to it).
   - Fresh-clone test, following the README as written. It used its own
     compose project and ports so it wouldn't touch the dev data. Result: a
     working dashboard with demo data about 5 minutes after cloning.
@@ -112,47 +72,24 @@ Claude Code appends one section here at the end of each day (see CLAUDE.md).
   are `enc:v1:` with no key id, so a second key needs a format bump and a
   re-encrypt script), and keyset pagination for `GET /api/deliveries` (it
   only has `limit` today).
-- **Day 6/7 (fetch history):** the dashboard's fetch history lists snapshots,
+- **Later (fetch history):** the dashboard's fetch history lists snapshots,
   so it only shows successful fetches. Failed attempts leave only
   `watches.last_error`. An additive `fetch_attempts` table (time, latency,
-  outcome, credits) would make it complete and give day 6 real latency and
-  error-rate numbers.
-- **Day 7 (CI):** run `pnpm build` in CI too: it's the only check that the
-  dashboard bundles. The JS bundle is 418 kB (127 kB gzip), mostly React and
+  outcome, credits) would make it complete.
+- **Day 7 (bundle):** the JS bundle is 418 kB (127 kB gzip), mostly React and
   zod; route-level code splitting would cut the first load if it matters.
 - **Day 7 (deploy docs):** behind a reverse proxy, set Fastify's `trustProxy`
   or the login rate limit sees every client as the proxy's IP. Sessions have
   an absolute 7-day lifetime and no idle timeout.
-- **Day 6 (benchmark), main result = a held-out corpus:** the `test/corpus`
-  score (32 cases, 100/100) is a development set. I wrote the cases and tuned
-  the rules against them, so it is not evidence the rules generalize. On day
-  6, build a separate held-out corpus from real pages and real snapshots taken
-  over time (several fetches per site, hours or days apart). Label each
-  consecutive pair as "real change" or "noise" before running the detector on
-  it, and do not tune rules against it: if a rule changes after seeing
-  held-out results, that pair moves to the dev set and the held-out numbers
-  are re-reported on what's left. Report held-out precision and recall as the
-  headline numbers in REPORT.md, with the dev-set numbers only as context.
-  Things to watch: dates in content now count as changes (only "last
-  updated"/"published"/footer/copyright dates are masked), so look for
-  volatile dates under labels we don't know; boilerplate rules only drop
-  blocks up to 250 characters, so look for long banners that slip through.
-  `sharedParams.excludeSelectors` (Context.dev side) could remove per-site
-  noise at the source.
 - **Any day (dev setup):** the repo is still inside OneDrive (day 5 ran in
   `OneDrive\Desktop\Pagewatch`; no copy outside it was found). OneDrive locks
   `node_modules` files while syncing (`EBUSY` in lint, once on day 3). Moving
   the folder out of OneDrive (git history moves with it) avoids it.
-- **Day 6 (write-up):** Context.dev has its own `POST /monitors` API (read on
-  day 2, summary and decision in `docs/contextdev-notes.md`). Worth a
-  paragraph in REPORT.md on why Pagewatch polls instead: its own noise rules,
-  full snapshots, no public endpoint needed, no 10-monitor cap.
-- **Day 6 (report) and day 7 (outreach), positioning:** present Pagewatch as
-  built on top of Context.dev, not as a competitor to their monitors. Lead
-  with noise filtering (day 3) and alert reliability (day 4: signed webhooks,
-  outbox, retries). Mention "Context.dev monitors as the trigger" as a planned
-  integration. Keep the "why we poll" paragraph above framed as a design
-  trade-off for self-hosting, not as a criticism of monitors.
+- **Day 7 (outreach), positioning:** present Pagewatch as built on top of
+  Context.dev, not as a competitor to their monitors (REPORT.md section 7
+  already does). Lead with noise filtering and alert reliability, and with
+  the honest held-out numbers. Mention "Context.dev monitors as the trigger"
+  as a planned integration.
 - **Any day:** `GET /v1/org/usage` returns the credit balance. A
   `pnpm credits` script would help track the budget.
 
@@ -790,4 +727,82 @@ and on to `scripts/webhook-receiver.ts`:
 - [x] Login is rate-limited, cookies are HttpOnly, and helmet headers are
       present (`test/auth.test.ts`)
 - [x] `pnpm test`, `pnpm lint` and `pnpm typecheck` all pass
+- [x] End-of-day routine from CLAUDE.md done
+
+## Day 6 (2026-12-05 to 2026-12-07): benchmark and report
+
+### Built
+
+- **Benchmark harness** (`pnpm bench:run collect | status | round X`):
+  19 public pages in four categories, rounds A–C on all of them and D–F on
+  the 10 held-out pages. Pacing of 6.5 s between requests and 10 s per host,
+  a 100-credit cap, and resume after a restart. Results (measurements and
+  hashes only) in `bench/results/2026-12-05.json`; snapshot text in the
+  git-ignored `bench/snapshots/`.
+- **Pre-flight checks** with no credits: `pnpm bench:robots` (RFC 9309
+  evaluator), terms of use read per site, key phrases confirmed in a real
+  browser. Six pages were swapped or dropped (REPORT.md section 2).
+- **Blind labelling** (`pnpm bench:label`): the user labelled every pair
+  whose bytes changed (20 of 68), seeing only the diff. Labels are tied to
+  snapshot hashes and were committed (`f0914bc`) before the detector ran.
+  Ctrl+C and Ctrl+D now quit cleanly (`88fb4c5`; on Node 24 Ctrl+D used to
+  leave the question pending forever).
+- **`pnpm bench:detect`**: replays the snapshots through the real pipeline
+  into the separate `pagewatch_bench` database and records, per pair,
+  normalization only versus Pagewatch (normalization + churn). It refuses to
+  run until every round is in and every pair is labelled.
+- **`pnpm analyze`**: every table and both SVG charts in REPORT.md from
+  committed files, with no API calls and no database. Generated blocks sit
+  between `analyze` markers, are formatted with the repo's Prettier config,
+  and `test/report.test.ts` fails if the report is out of date.
+- **docs/REPORT.md**: TL;DR, setup and credit plan, results, the unsure
+  pairs on their own, the kinds of noise found, the two extraction edge
+  cases, security design, how Pagewatch relates to Context.dev monitors, and
+  next steps.
+
+### Results (the numbers are in REPORT.md)
+
+- Fetching: 87/87 fetches succeeded, key phrase found in all 87, 87
+  credits (balance 998 → 909).
+- Held-out change detection (main result, 50 pairs): recall 6/6, precision
+  6/13 (46.2%), 7 false alerts out of 43 noise pairs; 1 unsure pair not
+  scored. Normalization alone: 6/14. Churn suppression removed one false
+  alert.
+- The false alerts were live counters, compact relative times ("2d"), a
+  rotating tag line and reordered lists: kinds the rules weren't built for.
+
+### Decisions
+
+- **The held-out set is the headline**, the other 9 pages and the
+  development corpus are context. No rule was changed after seeing the
+  results.
+- **Labels stand as given.** The Python docs C→D pair is labelled "real
+  change" although the page very likely didn't change (edge case 5.1). The
+  report keeps the label and states what precision would be if it were
+  noise (5 of 13) instead of relabelling after the detector ran.
+- **Byte-identical pairs count as noise** in the main table; a second table
+  scores only the pairs whose bytes changed, which is the harder view.
+- **Charts are static SVG** with light and dark colours from the dataviz
+  reference palette, validated for colour-blind separation in both modes;
+  every value is also in a table.
+- **Credits in the report are counted like the cap counted them**
+  (`creditsSpent`: what the API reported, 1 if it didn't say).
+
+### Known issues
+
+- Small sample: 87 fetches and 68 pairs. p95 latency is close to the maximum
+  for each category, and the held-out set has only 6 real changes on 3 pages.
+- The collector stopped at every reboot or logoff of this PC and was
+  restarted by hand; round C started 2 minutes late. No data was lost.
+- Dark mode of the charts was checked with the palette validator, not
+  visually: the browser pane renders local files in light mode only.
+- `pnpm bench:detect` can't be re-run from a fresh clone: it needs the local
+  snapshot text, which is not committed. `pnpm analyze` works from the clone.
+
+### Done when
+
+- [x] Credit plan approved by the user and recorded in the report
+- [x] Raw results committed in `bench/results/`
+- [x] `docs/REPORT.md` complete, with tables and two charts
+- [x] Every number in the report can be regenerated with `pnpm analyze`
 - [x] End-of-day routine from CLAUDE.md done

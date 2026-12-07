@@ -204,6 +204,10 @@ Try it locally (no real mail or public URL needed):
 | `pnpm demo`                            | one-command demo: `.env`, Docker, migrate, seed, build, start (no API key)   |
 | `pnpm seed:demo`                       | replace the demo watches with a week of fixture history (no API calls)       |
 | `pnpm bench:setup`                     | create + migrate the separate benchmark database `pagewatch_bench`           |
+| `pnpm bench:run collect` / `status`    | collect the benchmark rounds (uses credits) / show progress                  |
+| `pnpm bench:label`                     | label snapshot pairs by hand, blind to the detector (q or Ctrl+C to stop)    |
+| `pnpm bench:detect`                    | run change detection on the labelled pairs (needs local snapshots)           |
+| `pnpm analyze`                         | rebuild the tables and charts in `docs/REPORT.md` from committed results     |
 | `pnpm test`                            | Vitest: unit + integration + dashboard (needs docker compose; no API calls)  |
 | `pnpm lint` / `pnpm typecheck`         | ESLint + Prettier check / `tsc` for the server and the dashboard             |
 | `pnpm db:generate` / `pnpm db:migrate` | create / apply Drizzle migrations; apply also encrypts plaintext credentials |
