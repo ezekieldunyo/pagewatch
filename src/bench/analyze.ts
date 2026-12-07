@@ -2,18 +2,24 @@
  * `pnpm analyze`: every number in docs/REPORT.md, computed from committed
  * files only (no API calls, no database):
  *
- * - bench/results/<run>.json         fetch measurements (rounds A-F)
- * - bench/results/<run>-detect.json  detector verdicts per labelled pair
- *                                    (from `pnpm bench:detect`)
- * - bench/sites.json                 categories and which pages are held out
- * - test/corpus/                     the day-3 development corpus
+ * - bench/results/<run>.json                 fetch measurements per run
+ * - bench/results/<run>-detect-<rules>.json  detector verdicts per labelled
+ *                                            pair, per rules version
+ *                                            (from `pnpm bench:detect`)
+ * - bench/sites.json                         categories and held-out pages
+ * - test/corpus/                             the development corpus
+ *
+ * Runs: "day6" (2026-12-05: the fetch benchmark and held-out set 1) and
+ * "heldout2" (held-out set 2, collected after rules v2 were frozen). Held-out
+ * set 1 is now also "dev set 2": rules v2 were built from its noise.
  *
  * The tables are written into REPORT.md between `<!-- analyze:NAME -->` and
  * `<!-- /analyze:NAME -->` markers, so the report can't drift from the data.
  */
+import type { RulesVersion } from '../diff/normalize.js';
+import { score, type PairVerdict } from './detect.js';
+import { creditsSpent, PLANS, type FetchRecord, type PlanId } from './run.js';
 import { CATEGORIES, type Site } from './sites.js';
-import { score, type PairVerdict, type Score } from './detect.js';
-import { creditsSpent, type FetchRecord } from './run.js';
 
 type Category = Site['category'];
 
@@ -90,20 +96,9 @@ export function creditStats(records: FetchRecord[]): CreditStats {
   };
 }
 
-/** The pages whose pairs form the held-out set. */
+/** The pages whose pairs form the held-out sets. */
 export function heldOutUrls(sites: Site[]): Set<string> {
   return new Set(sites.filter((s) => s.heldOut).map((s) => s.url));
-}
-
-export type ScoreRow = { name: string; n: number; score: Score };
-
-/** Normalization only vs Pagewatch (normalization + churn suppression). */
-export function scoreRows(verdicts: PairVerdict[]): ScoreRow[] {
-  const n = verdicts.filter((v) => v.label !== 'unsure').length;
-  return [
-    { name: 'Normalization only', n, score: score(verdicts, (v) => v.normalizedChanged) },
-    { name: 'Pagewatch (normalization + churn)', n, score: score(verdicts, (v) => v.alerted) },
-  ];
 }
 
 export type LabelCounts = {
@@ -125,7 +120,7 @@ export function labelCounts(verdicts: PairVerdict[]): LabelCounts {
   };
 }
 
-/** Outcome of one pair, as the held-out chart and page table show it. */
+/** Outcome of one pair, as the held-out charts and page tables show it. */
 export const OUTCOMES = [
   'real, alerted',
   'real, missed',
@@ -156,9 +151,14 @@ export function pageRows(verdicts: PairVerdict[], sites: Site[]): PageRow[] {
     });
 }
 
-export type CorpusCase = { name: string; expected: boolean; detected: boolean };
+/** A corpus case and what each rules version detected. */
+export type CorpusCase = {
+  name: string;
+  expected: boolean;
+  detected: Record<RulesVersion, boolean>;
+};
 
-export function corpusScore(cases: CorpusCase[]): {
+export type CorpusScore = {
   cases: number;
   tp: number;
   fp: number;
@@ -166,10 +166,12 @@ export function corpusScore(cases: CorpusCase[]): {
   tn: number;
   precision: number | null;
   recall: number | null;
-} {
-  const tp = cases.filter((c) => c.expected && c.detected).length;
-  const fp = cases.filter((c) => !c.expected && c.detected).length;
-  const fn = cases.filter((c) => c.expected && !c.detected).length;
+};
+
+export function corpusScore(cases: CorpusCase[], rules: RulesVersion): CorpusScore {
+  const tp = cases.filter((c) => c.expected && c.detected[rules]).length;
+  const fp = cases.filter((c) => !c.expected && c.detected[rules]).length;
+  const fn = cases.filter((c) => c.expected && !c.detected[rules]).length;
   const tn = cases.length - tp - fp - fn;
   return {
     cases: cases.length,
@@ -181,6 +183,25 @@ export function corpusScore(cases: CorpusCase[]): {
     recall: tp + fn ? tp / (tp + fn) : null,
   };
 }
+
+// ---------------------------------------------------------------- inputs
+
+export type RunData = {
+  runId: string;
+  plan: PlanId;
+  records: FetchRecord[];
+  /** Detector verdicts per rules version; missing until `pnpm bench:detect` ran. */
+  verdicts: Partial<Record<RulesVersion, PairVerdict[]>>;
+};
+
+export type AnalysisInput = {
+  /** The day-6 run: fetch benchmark, held-out set 1 (now dev set 2). */
+  day6: RunData;
+  /** Held-out set 2, once it has been started. */
+  heldout2: RunData | null;
+  sites: Site[];
+  corpus: CorpusCase[];
+};
 
 // ---------------------------------------------------------------- Markdown
 
@@ -203,6 +224,12 @@ export function shortUrl(url: string): string {
   return u.hostname.replace(/^www\./, '') + path;
 }
 
+const pagewatch = (v: PairVerdict) => v.alerted;
+const normalizationOnly = (v: PairVerdict) => v.normalizedChanged;
+const scoredPairs = (vs: PairVerdict[]) => vs.filter((v) => v.label !== 'unsure').length;
+
+type ScoreRow = { name: string; verdicts: PairVerdict[]; alertOf: (v: PairVerdict) => boolean };
+
 function scoreTable(rows: ScoreRow[]): string {
   return table(
     [
@@ -214,60 +241,132 @@ function scoreTable(rows: ScoreRow[]): string {
       'Missed',
     ],
     ['l', 'r', 'r', 'r', 'r', 'r'],
-    rows.map(({ name, n, score: s }) => [
-      name,
-      String(n),
-      `${pct(s.precision)} (${frac(s.tp, s.tp + s.fp)})`,
-      `${pct(s.recall)} (${frac(s.tp, s.tp + s.fn)})`,
-      `${pct(s.falsePositiveRate)} (${frac(s.fp, s.fp + s.tn)})`,
-      String(s.fn),
+    rows.map(({ name, verdicts, alertOf }) => {
+      const s = score(verdicts, alertOf);
+      return [
+        name,
+        String(scoredPairs(verdicts)),
+        `${pct(s.precision)} (${frac(s.tp, s.tp + s.fp)})`,
+        `${pct(s.recall)} (${frac(s.tp, s.tp + s.fn)})`,
+        `${pct(s.falsePositiveRate)} (${frac(s.fp, s.fp + s.tn)})`,
+        String(s.fn),
+      ];
+    }),
+  );
+}
+
+function pagesTable(verdicts: PairVerdict[], sites: Site[]): string {
+  return table(
+    [
+      'Held-out page',
+      'Category',
+      'Identical',
+      'Real, alerted',
+      'Real, missed',
+      'Noise, alerted',
+      'Noise, no alert',
+      'Unsure',
+    ],
+    ['l', 'l', 'r', 'r', 'r', 'r', 'r', 'r'],
+    pageRows(verdicts, sites).map((p) => [
+      shortUrl(p.url),
+      CATEGORY_NAMES[p.category],
+      String(p.counts.identical),
+      String(p.counts['real, alerted']),
+      String(p.counts['real, missed']),
+      String(p.counts['noise, alerted']),
+      String(p.counts['noise, no alert']),
+      String(p.counts.unsure),
     ]),
   );
 }
 
-export type AnalysisInput = {
-  records: FetchRecord[];
-  verdicts: PairVerdict[];
-  sites: Site[];
-  corpus: CorpusCase[];
-};
+/** One column of the v1/v2 comparison. */
+function comparisonColumn(vs: PairVerdict[] | undefined): string[] {
+  if (!vs) return ['pending', 'pending', 'pending', 'pending', 'pending', 'pending'];
+  const s = score(vs, pagewatch);
+  const c = labelCounts(vs);
+  return [
+    `${c.pairs} (${c.identical} byte-identical)`,
+    `${c.real} real / ${c.noise + c.identical} noise / ${c.unsure} unsure`,
+    `${pct(s.precision)} (${frac(s.tp, s.tp + s.fp)})`,
+    `${pct(s.recall)} (${frac(s.tp, s.tp + s.fn)})`,
+    `${frac(s.fp, s.fp + s.tn)} (${pct(s.falsePositiveRate)})`,
+    `${s.fp}/${c.noise} (${pct(c.noise ? s.fp / c.noise : null)})`,
+  ];
+}
+
+const PENDING_HELDOUT2 =
+  '_Pending: held-out set 2 is being collected (`pnpm bench:run status`). Its pairs are ' +
+  'labelled blind with `pnpm bench:label` before `pnpm bench:detect` runs, and this block ' +
+  'fills in with `pnpm analyze` after that._';
+
+/** True once held-out set 2 has verdicts for both rules versions. */
+export function heldout2Ready(input: AnalysisInput): boolean {
+  return Boolean(input.heldout2?.verdicts.v1 && input.heldout2.verdicts.v2);
+}
 
 /** Every generated section of REPORT.md, keyed by marker name. */
 export function renderSections(input: AnalysisInput): Record<string, string> {
-  const { records, verdicts, sites } = input;
+  const { day6, sites } = input;
   const held = heldOutUrls(sites);
-  const heldV = verdicts.filter((v) => held.has(v.url));
-  const otherV = verdicts.filter((v) => !held.has(v.url));
-  const heldChanged = heldV.filter((v) => v.labelSource === 'human');
-  const counts = (vs: PairVerdict[]) => labelCounts(vs);
-  const credits = creditStats(records);
-  const corpus = corpusScore(input.corpus);
-  const hRows = scoreRows(heldV);
-  const pw = hRows[1]!.score;
+  const d6v1 = day6.verdicts.v1 ?? [];
+  const d6v2 = day6.verdicts.v2 ?? [];
+  const set1v1 = d6v1.filter((v) => held.has(v.url));
+  const set1v2 = d6v2.filter((v) => held.has(v.url));
+  const otherV1 = d6v1.filter((v) => !held.has(v.url));
+  const otherV2 = d6v2.filter((v) => !held.has(v.url));
+  const ready = heldout2Ready(input);
+  const set2v1 = input.heldout2?.verdicts.v1;
+  const set2v2 = input.heldout2?.verdicts.v2;
+  const changed = (vs: PairVerdict[]) => vs.filter((v) => v.labelSource === 'human');
+
+  const s1 = score(set1v1, pagewatch);
+  const c1 = labelCounts(set1v1);
+  const s1dev = score(set1v2, pagewatch);
+  const credits = creditStats(day6.records);
+  const corpusV1 = corpusScore(input.corpus, 'v1');
+  const corpusV2 = corpusScore(input.corpus, 'v2');
 
   const sections: Record<string, string> = {};
 
-  const hc = counts(heldV);
+  const v2Bullet = (() => {
+    if (!ready || !set2v1 || !set2v2) {
+      return (
+        '- **Rules v2 on new pages (held-out set 2):** pending. The same 10 pages are being ' +
+        'collected again (4 rounds about 6 hours apart), after rules v2 were frozen, and ' +
+        'will be labelled blind before the detector runs.'
+      );
+    }
+    const s2 = score(set2v2, pagewatch);
+    const s2v1 = score(set2v1, pagewatch);
+    const c2 = labelCounts(set2v2);
+    return (
+      `- **Rules v2 on new pages (held-out set 2, main v2 result):** on ${c2.pairs} new pairs ` +
+      `labelled blind, Pagewatch with rules v2 had precision ${pct(s2.precision)} ` +
+      `(${frac(s2.tp, s2.tp + s2.fp)}) and recall ${pct(s2.recall)} ` +
+      `(${frac(s2.tp, s2.tp + s2.fn)}), with ${plural(s2.fp, 'false alert', 'false alerts')} ` +
+      `out of ${s2.fp + s2.tn} noise pairs. Rules v1 on the same pairs: precision ` +
+      `${pct(s2v1.precision)}, recall ${pct(s2v1.recall)}, ${plural(s2v1.fp, 'false alert', 'false alerts')}.`
+    );
+  })();
+
   sections.tldr = [
-    `- **Held-out change detection (main result):** on ${hc.pairs} consecutive snapshot pairs ` +
-      `from ${held.size} pages, labelled blind by a person before the detector ran, ` +
-      `Pagewatch alerted on ${frac(pw.tp, pw.tp + pw.fn)} real changes ` +
-      `(recall ${pct(pw.recall)}) with precision ${pct(pw.precision)}: ` +
-      `${plural(pw.fp, 'false alert', 'false alerts')} out of ${pw.fp + pw.tn} noise pairs. ` +
-      `${plural(hc.unsure, 'pair', 'pairs')} labelled "unsure" ${hc.unsure === 1 ? 'is' : 'are'} not scored.`,
-    `- **Where the noise came from:** ${hc.identical} of the ${hc.pairs} held-out pairs were ` +
-      `byte-identical. Of the ${hc.noise} that changed but were labelled noise, normalization ` +
-      `alone flagged ${scoreRows(heldChanged)[0]!.score.fp} and churn suppression removed ` +
-      `${scoreRows(heldChanged)[0]!.score.fp - scoreRows(heldChanged)[1]!.score.fp}. ` +
-      'What the remaining noise was is in "What made change detection hard" below.',
-    `- **Fetching:** ${credits.fetches - credits.errors}/${credits.fetches} fetches succeeded ` +
-      `and the key phrase was found in ${records.filter((r) => r.ok && r.keyPhraseFound).length} ` +
-      `of them, across docs, SPAs, shops and news (${sites.length} pages). Each fetch cost ` +
-      `${credits.perFetch === null ? 'n/a' : plural(Number(num(credits.perFetch)), 'credit', 'credits')}; ` +
-      `the run used ${credits.credits}.`,
-    `- **Development corpus (context only):** ${corpus.cases} hand-written cases, precision ` +
-      `${pct(corpus.precision)} and recall ${pct(corpus.recall)}. The rules were tuned on ` +
-      'these, so they are not evidence that the rules generalize; the held-out numbers are.',
+    `- **Rules v1 on held-out set 1 (the first result):** on ${c1.pairs} consecutive snapshot ` +
+      `pairs from ${held.size} pages, labelled blind before the detector ran, Pagewatch ` +
+      `alerted on ${frac(s1.tp, s1.tp + s1.fn)} real changes (recall ${pct(s1.recall)}) with ` +
+      `precision ${pct(s1.precision)}: ${plural(s1.fp, 'false alert', 'false alerts')} out of ` +
+      `${s1.fp + s1.tn} noise pairs. The noise rules did not generalize to these pages.`,
+    v2Bullet,
+    `- **Rules v2 were built from held-out set 1**, which is therefore now a development ` +
+      `set ("dev set 2"). On it, v2 has ${plural(s1dev.fp, 'false alert', 'false alerts')} ` +
+      `instead of ${s1.fp}, with recall ${pct(s1dev.recall)}; that shows the rules do what ` +
+      'they were written for, not that they generalize.',
+    `- **Fetching:** ${credits.fetches - credits.errors}/${credits.fetches} day-6 fetches ` +
+      `succeeded and the key phrase was found in ` +
+      `${day6.records.filter((r) => r.ok && r.keyPhraseFound).length} of them, across docs, ` +
+      `SPAs, shops and news (${sites.length} pages), at ` +
+      `${credits.perFetch === null ? 'n/a' : plural(Number(num(credits.perFetch)), 'credit', 'credits')} per fetch.`,
   ].join('\n');
 
   sections.fetch = table(
@@ -282,7 +381,7 @@ export function renderSections(input: AnalysisInput): Record<string, string> {
       'Median Markdown (chars)',
     ],
     ['l', 'r', 'r', 'r', 'r', 'r', 'r', 'r'],
-    categoryStats(records).map((c) => [
+    categoryStats(day6.records).map((c) => [
       CATEGORY_NAMES[c.category],
       String(c.pages),
       String(c.fetches),
@@ -294,18 +393,40 @@ export function renderSections(input: AnalysisInput): Record<string, string> {
     ]),
   );
 
+  const creditRow = (name: string, records: FetchRecord[], cap: number) => {
+    const c = creditStats(records);
+    return [
+      name,
+      String(c.fetches),
+      String(c.errors),
+      `${c.credits} / ${cap}`,
+      c.perFetch === null ? 'n/a' : num(c.perFetch),
+      int(c.balanceBefore),
+      int(c.balanceAfter),
+    ];
+  };
   sections.credits = table(
-    ['Fetches', 'Failed', 'Credits used', 'Credits per fetch', 'Balance before', 'Balance after'],
-    ['r', 'r', 'r', 'r', 'r', 'r'],
     [
-      [
-        String(credits.fetches),
-        String(credits.errors),
-        String(credits.credits),
-        credits.perFetch === null ? 'n/a' : num(credits.perFetch),
-        int(credits.balanceBefore),
-        int(credits.balanceAfter),
-      ],
+      'Run',
+      'Fetches',
+      'Failed',
+      'Credits used / cap',
+      'Per fetch',
+      'Balance before',
+      'Balance after',
+    ],
+    ['l', 'r', 'r', 'r', 'r', 'r', 'r'],
+    [
+      creditRow(`${day6.runId} (day 6)`, day6.records, PLANS.day6.creditCap),
+      ...(input.heldout2
+        ? [
+            creditRow(
+              `${input.heldout2.runId} (held-out set 2)`,
+              input.heldout2.records,
+              PLANS.heldout2.creditCap,
+            ),
+          ]
+        : []),
     ],
   );
 
@@ -321,67 +442,136 @@ export function renderSections(input: AnalysisInput): Record<string, string> {
     ['Pairs', 'Total', 'Byte-identical', 'Real change', 'Noise', 'Unsure'],
     ['l', 'r', 'r', 'r', 'r', 'r'],
     [
-      labelRow(`Held-out (${held.size} pages)`, counts(heldV)),
-      labelRow(`Other pages (${new Set(otherV.map((v) => v.url)).size})`, counts(otherV)),
-      labelRow('All', counts(verdicts)),
+      labelRow(`Held-out set 1 / dev set 2 (${held.size} pages)`, labelCounts(set1v1)),
+      labelRow(
+        `Other day-6 pages (${new Set(otherV1.map((v) => v.url)).size})`,
+        labelCounts(otherV1),
+      ),
+      ...(set2v2 ? [labelRow(`Held-out set 2 (${held.size} pages)`, labelCounts(set2v2))] : []),
     ],
   );
 
-  sections.heldout = scoreTable(hRows);
-  sections['heldout-changed'] = scoreTable(scoreRows(heldChanged));
-  sections.other = scoreTable(scoreRows(otherV));
-  sections.all = scoreTable(scoreRows(verdicts));
-
-  sections.pages = table(
+  sections.comparison = table(
     [
-      'Held-out page',
-      'Category',
-      'Identical',
-      'Real, alerted',
-      'Real, missed',
-      'Noise, alerted',
-      'Noise, no alert',
-      'Unsure',
+      '',
+      'v1 result: held-out set 1, rules v1',
+      'v2 result: held-out set 2, rules v2',
+      'Held-out set 2, rules v1 (same pairs)',
     ],
-    ['l', 'l', 'r', 'r', 'r', 'r', 'r', 'r'],
-    pageRows(heldV, sites).map((p) => [
-      shortUrl(p.url),
-      CATEGORY_NAMES[p.category],
-      String(p.counts.identical),
-      String(p.counts['real, alerted']),
-      String(p.counts['real, missed']),
-      String(p.counts['noise, alerted']),
-      String(p.counts['noise, no alert']),
-      String(p.counts.unsure),
+    ['l', 'r', 'r', 'r'],
+    [
+      'Pairs',
+      'Labels',
+      'Precision',
+      'Recall',
+      'False alerts / noise pairs',
+      'False alerts / changed noise pairs',
+    ].map((metric, i) => [
+      metric,
+      comparisonColumn(set1v1)[i]!,
+      comparisonColumn(ready ? set2v2 : undefined)[i]!,
+      comparisonColumn(ready ? set2v1 : undefined)[i]!,
     ]),
   );
 
-  const unsure = verdicts.filter((v) => v.label === 'unsure');
+  sections['v1-result'] = scoreTable([
+    { name: 'Normalization only (v1)', verdicts: set1v1, alertOf: normalizationOnly },
+    { name: 'Pagewatch (v1)', verdicts: set1v1, alertOf: pagewatch },
+  ]);
+  sections['v1-changed'] = scoreTable([
+    { name: 'Normalization only (v1)', verdicts: changed(set1v1), alertOf: normalizationOnly },
+    { name: 'Pagewatch (v1)', verdicts: changed(set1v1), alertOf: pagewatch },
+  ]);
+  sections['v1-pages'] = pagesTable(set1v1, sites);
+
+  sections.devset2 = scoreTable([
+    { name: 'Pagewatch, rules v1', verdicts: set1v1, alertOf: pagewatch },
+    { name: 'Pagewatch, rules v2', verdicts: set1v2, alertOf: pagewatch },
+    {
+      name: 'Pagewatch, rules v1 (changed pairs only)',
+      verdicts: changed(set1v1),
+      alertOf: pagewatch,
+    },
+    {
+      name: 'Pagewatch, rules v2 (changed pairs only)',
+      verdicts: changed(set1v2),
+      alertOf: pagewatch,
+    },
+  ]);
+
+  sections.heldout2 =
+    ready && set2v1 && set2v2
+      ? [
+          scoreTable([
+            { name: 'Normalization only (v1)', verdicts: set2v1, alertOf: normalizationOnly },
+            { name: 'Pagewatch (v1)', verdicts: set2v1, alertOf: pagewatch },
+            { name: 'Normalization only (v2)', verdicts: set2v2, alertOf: normalizationOnly },
+            { name: 'Pagewatch (v2)', verdicts: set2v2, alertOf: pagewatch },
+          ]),
+          '',
+          '**Counting only the pairs whose bytes changed:**',
+          '',
+          scoreTable([
+            { name: 'Pagewatch (v1)', verdicts: changed(set2v1), alertOf: pagewatch },
+            { name: 'Pagewatch (v2)', verdicts: changed(set2v2), alertOf: pagewatch },
+          ]),
+          '',
+          '![Held-out set 2 pairs per page with rules v2](img/heldout2-pairs.svg)',
+          '',
+          pagesTable(set2v2, sites),
+        ].join('\n')
+      : PENDING_HELDOUT2;
+
+  sections.other = scoreTable([
+    { name: 'Pagewatch, rules v1', verdicts: otherV1, alertOf: pagewatch },
+    { name: 'Pagewatch, rules v2', verdicts: otherV2, alertOf: pagewatch },
+  ]);
+
+  const unsure: { set: string; v1: PairVerdict; v2: PairVerdict | undefined }[] = [];
+  for (const v of d6v1.filter((x) => x.label === 'unsure')) {
+    unsure.push({
+      set: held.has(v.url) ? 'held-out 1 / dev 2' : 'other day-6',
+      v1: v,
+      v2: d6v2.find((x) => x.id === v.id),
+    });
+  }
+  for (const v of (set2v1 ?? []).filter((x) => x.label === 'unsure')) {
+    unsure.push({ set: 'held-out 2', v1: v, v2: set2v2?.find((x) => x.id === v.id) });
+  }
+  const verdictText = (v: PairVerdict | undefined) =>
+    !v
+      ? 'n/a'
+      : v.alerted
+        ? `alerted (${v.changedBlocks - v.suppressedBlocks} block(s))`
+        : 'no alert';
   sections.unsure = unsure.length
     ? table(
-        ['Pair', 'Set', 'Normalization only', 'Pagewatch'],
+        ['Pair', 'Set', 'Pagewatch, rules v1', 'Pagewatch, rules v2'],
         ['l', 'l', 'l', 'l'],
-        unsure.map((v) => [
-          `${shortUrl(v.url)} ${v.id.slice(v.url.length + 1).replace('->', '→')}`,
-          held.has(v.url) ? 'held-out' : 'other',
-          v.normalizedChanged ? 'changed' : 'unchanged',
-          v.alerted ? `alerted (${v.changedBlocks - v.suppressedBlocks} block(s))` : 'no alert',
+        unsure.map(({ set, v1, v2 }) => [
+          `${shortUrl(v1.url)} ${v1.id.slice(v1.url.length + 1).replace('->', '→')}`,
+          set,
+          verdictText(v1),
+          verdictText(v2),
         ]),
-      )
+      ) +
+      (ready || !input.heldout2
+        ? ''
+        : '\n\n_Held-out set 2 pairs marked unsure will be added here after its labelling._')
     : '_No pairs were labelled unsure._';
 
+  const corpusRow = (name: string, c: CorpusScore) => [
+    name,
+    String(c.cases),
+    String(c.tp + c.fn),
+    String(c.fp + c.tn),
+    `${pct(c.precision)} (${frac(c.tp, c.tp + c.fp)})`,
+    `${pct(c.recall)} (${frac(c.tp, c.tp + c.fn)})`,
+  ];
   sections.corpus = table(
-    ['Cases', 'Real changes', 'Noise', 'Precision', 'Recall'],
-    ['r', 'r', 'r', 'r', 'r'],
-    [
-      [
-        String(corpus.cases),
-        String(corpus.tp + corpus.fn),
-        String(corpus.fp + corpus.tn),
-        `${pct(corpus.precision)} (${frac(corpus.tp, corpus.tp + corpus.fp)})`,
-        `${pct(corpus.recall)} (${frac(corpus.tp, corpus.tp + corpus.fn)})`,
-      ],
-    ],
+    ['Rules', 'Cases', 'Real changes', 'Noise', 'Precision', 'Recall'],
+    ['l', 'r', 'r', 'r', 'r', 'r'],
+    [corpusRow('v1', corpusV1), corpusRow('v2', corpusV2)],
   );
 
   return sections;

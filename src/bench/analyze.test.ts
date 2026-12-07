@@ -9,9 +9,10 @@ import {
   outcomeOf,
   pageRows,
   percentile,
+  heldout2Ready,
   renderSections,
-  scoreRows,
   shortUrl,
+  type AnalysisInput,
 } from './analyze.js';
 import { heldOutChart, latencyChart } from './charts.js';
 import type { PairVerdict } from './detect.js';
@@ -111,13 +112,6 @@ describe('scoring', () => {
     verdict({ label: 'unsure' }),
   ];
 
-  it('scores normalization alone and Pagewatch on the same pairs, without unsure', () => {
-    const [norm, pw] = scoreRows(vs);
-    expect(norm!.n).toBe(4);
-    expect(norm!.score).toMatchObject({ tp: 1, fp: 2, fn: 0, tn: 1 });
-    expect(pw!.score).toMatchObject({ tp: 1, fp: 1, fn: 0, tn: 2 });
-  });
-
   it('counts labels, with identical pairs separate from human noise', () => {
     expect(labelCounts(vs)).toEqual({ pairs: 5, identical: 1, real: 1, noise: 2, unsure: 1 });
   });
@@ -143,36 +137,106 @@ describe('scoring', () => {
 describe('corpusScore', () => {
   it('computes precision and recall over the cases', () => {
     expect(
-      corpusScore([
-        { name: 'a', expected: true, detected: true },
-        { name: 'b', expected: false, detected: true },
-        { name: 'c', expected: true, detected: false },
-        { name: 'd', expected: false, detected: false },
-      ]),
+      corpusScore(
+        [
+          { name: 'a', expected: true, detected: { v1: true, v2: true } },
+          { name: 'b', expected: false, detected: { v1: true, v2: false } },
+          { name: 'c', expected: true, detected: { v1: false, v2: true } },
+          { name: 'd', expected: false, detected: { v1: false, v2: false } },
+        ],
+        'v1',
+      ),
     ).toEqual({ cases: 4, tp: 1, fp: 1, fn: 1, tn: 1, precision: 0.5, recall: 0.5 });
+  });
+
+  it('scores each rules version separately', () => {
+    expect(
+      corpusScore([{ name: 'b', expected: false, detected: { v1: true, v2: false } }], 'v2'),
+    ).toMatchObject({ fp: 0, tn: 1 });
   });
 });
 
 describe('renderSections', () => {
-  const sections = renderSections({
+  const held = verdict({ label: 'real' });
+  const heldNoise = verdict({ id: 'https://docs.example/a#B->C', label: 'noise' });
+  const other = verdict({
+    id: 'https://news.example/#A->B',
+    url: 'https://news.example/',
+    category: 'news',
+    label: 'unsure',
+  });
+  const day6 = {
+    runId: '2026-12-05',
+    plan: 'day6' as const,
     records: [rec({}), rec({ url: 'https://news.example/', category: 'news' })],
-    verdicts: [
-      verdict({ label: 'real' }),
-      verdict({ id: 'https://news.example/#A->B', url: 'https://news.example/', label: 'unsure' }),
-    ],
+    verdicts: {
+      v1: [held, heldNoise, other],
+      v2: [held, { ...heldNoise, alerted: false }, other],
+    },
+  };
+  const base: AnalysisInput = {
+    day6,
+    heldout2: null,
     sites,
-    corpus: [{ name: 'a', expected: true, detected: true }],
+    corpus: [{ name: 'a', expected: true, detected: { v1: true, v2: true } }],
+  };
+
+  it('puts the v1 held-out score in the TL;DR and v2 on held-out set 1 as a dev-set result', () => {
+    const sections = renderSections(base);
+    expect(sections.tldr).toContain('1/1 real changes (recall 100.0%)');
+    expect(sections.tldr).toContain('1 false alert out of 1 noise pairs');
+    expect(sections.tldr).toContain('now a development set');
+    expect(sections.tldr).toContain('held-out set 2):** pending');
+    expect(sections['v1-result']).toContain('| Pagewatch (v1) | 2 |');
+    expect(sections.devset2).toContain('| Pagewatch, rules v2 | 2 | 100.0% (1/1)');
+    expect(sections.unsure).toContain('news.example A→B | other day-6');
   });
 
-  it('puts the held-out score in the TL;DR and lists unsure pairs on their own', () => {
-    expect(sections.tldr).toContain('1/1 real changes (recall 100.0%)');
-    expect(sections.tldr).toContain('0 false alerts out of 0 noise pairs');
-    expect(sections.unsure).toContain('news.example A→B | other');
-    expect(sections.heldout).toContain('| Pagewatch (normalization + churn) | 1 |');
+  it('keeps held-out set 2 pending until both rules versions have run on it', () => {
+    const started = {
+      ...base,
+      heldout2: {
+        ...day6,
+        runId: '2026-12-07',
+        plan: 'heldout2' as const,
+        verdicts: { v1: [held] },
+      },
+    };
+    expect(heldout2Ready(started)).toBe(false);
+    const sections = renderSections(started);
+    expect(sections.heldout2).toMatch(/^_Pending/);
+    expect(sections.comparison).toContain('pending');
+    expect(sections.credits).toContain('2026-12-07 (held-out set 2)');
+  });
+
+  it('fills the v2 column once held-out set 2 is detected', () => {
+    const done = {
+      ...base,
+      heldout2: {
+        ...day6,
+        runId: '2026-12-07',
+        plan: 'heldout2' as const,
+        verdicts: { v1: [held, heldNoise], v2: [held, { ...heldNoise, alerted: false }] },
+      },
+    };
+    const sections = renderSections(done);
+    expect(sections.tldr).toContain('main v2 result');
+    expect(sections.comparison).not.toContain('pending');
+    expect(sections.heldout2).toContain('img/heldout2-pairs.svg');
   });
 
   it('renders Markdown tables', () => {
-    for (const name of ['fetch', 'credits', 'labels', 'heldout', 'pages', 'corpus']) {
+    const sections = renderSections(base);
+    for (const name of [
+      'fetch',
+      'credits',
+      'labels',
+      'comparison',
+      'v1-result',
+      'v1-pages',
+      'devset2',
+      'corpus',
+    ]) {
       expect(sections[name]!.split('\n')[1]).toMatch(/^\| (---:?|---) \|/);
     }
   });

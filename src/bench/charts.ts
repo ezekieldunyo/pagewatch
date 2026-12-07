@@ -152,7 +152,11 @@ const OUTCOME_LABEL: Record<Outcome, string> = {
 };
 
 /** One stacked bar per held-out page: what happened to each of its pairs. */
-export function heldOutChart(verdicts: PairVerdict[], sites: Site[]): string {
+export function heldOutChart(
+  verdicts: PairVerdict[],
+  sites: Site[],
+  title = 'Held-out pairs: what Pagewatch did with each',
+): string {
   const held = heldOutUrls(sites);
   const rows = pageRows(
     verdicts.filter((v) => held.has(v.url)),
@@ -184,7 +188,7 @@ export function heldOutChart(verdicts: PairVerdict[], sites: Site[]): string {
   const gap = 2;
 
   const body: string[] = [
-    `<text class="t1" x="24" y="32" font-size="16" font-weight="600">Held-out pairs: what Pagewatch did with each</text>`,
+    `<text class="t1" x="24" y="32" font-size="16" font-weight="600">${esc(title)}</text>`,
     `<text class="t2" x="24" y="50" font-size="12">${rows.length} pages, ${maxPairs} consecutive snapshot pairs each, labelled by a person before the detector ran.</text>`,
   ];
   for (const { o, x, y } of legend) {
@@ -220,7 +224,7 @@ export function heldOutChart(verdicts: PairVerdict[], sites: Site[]): string {
   return svg(
     W,
     H,
-    'Held-out pairs: what Pagewatch did with each',
+    title,
     `Stacked bars for ${rows.length} held-out pages showing, per snapshot pair, whether it was a real change or noise and whether Pagewatch alerted.`,
     body,
   );
