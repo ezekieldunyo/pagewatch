@@ -1,0 +1,126 @@
+{
+  "runId": "2026-12-05",
+  "question": "Would someone watching this page want an alert?",
+  "labels": {
+    "https://crates.io/crates/serde#A->B": {
+      "label": "noise",
+      "fromHash": "d6ef7de61c0970c19f75605d98f1c28b427a6b9d78712b445a30392f4a41f343",
+      "toHash": "e02527718df5d39d96329b78054b5dcfe0859990544a92e3f59de4a77baf3476",
+      "at": "2026-12-05T08:04:37.363Z"
+    },
+    "https://bsky.app/profile/bsky.app#A->B": {
+      "label": "noise",
+      "fromHash": "ff0a0d5e7e16ecf176c5dbd8187cf3a6487a40d6e665d2182db51ece2b3632de",
+      "toHash": "ded952679e9688f73d602b889b8d5a735a807369568612a089f1067d36192103",
+      "at": "2026-12-05T08:10:28.912Z"
+    },
+    "https://hn.algolia.com/?q=crawler#A->B": {
+      "label": "unsure",
+      "fromHash": "24d288fdb0df79402ad0d75d9c9376e5721a3d68f6beb3852d9631fc987f1535",
+      "toHash": "87b29db9e4dd201e8a724b194d09b4a839b513b710adfb85caba8262f8e1ba72",
+      "at": "2026-12-05T08:13:29.674Z"
+    },
+    "https://www.ifixit.com/products/pro-tech-toolkit#A->B": {
+      "label": "noise",
+      "fromHash": "e2bed0682a8054b4334688c712697d80c8c072837a9d72461956b1796da2d3d2",
+      "toHash": "6c713247319c184f7383e471d2f0e5ed258339d08ca50520476593fad31d4bf6",
+      "at": "2026-12-05T08:14:03.327Z"
+    },
+    "https://simonwillison.net/#A->B": {
+      "label": "real",
+      "fromHash": "ba5189d99878850368cd3321efe7402b70aa009fdec98ae827d841f128d2476b",
+      "toHash": "426adf57ba8b9a698037936f1c7c92ef3513a0e69df36dc9eb008ee07cbeb48b",
+      "at": "2026-12-05T08:14:45.230Z"
+    },
+    "https://bsky.app/profile/bsky.app#B->C": {
+      "label": "noise",
+      "fromHash": "ded952679e9688f73d602b889b8d5a735a807369568612a089f1067d36192103",
+      "toHash": "cbd4ab4dd1c6008da364465b28548d2d4c83faa61993854953b1812c3b9bf0e6",
+      "at": "2026-12-05T12:01:19.578Z"
+    },
+    "https://www.ifixit.com/products/pro-tech-toolkit#B->C": {
+      "label": "unsure",
+      "fromHash": "6c713247319c184f7383e471d2f0e5ed258339d08ca50520476593fad31d4bf6",
+      "toHash": "9fca89c61af71d8cf7d18b3f1f16aa50130e3d69129c19be3b5b222861f9b605",
+      "at": "2026-12-05T12:02:25.215Z"
+    },
+    "https://simonwillison.net/#B->C": {
+      "label": "noise",
+      "fromHash": "426adf57ba8b9a698037936f1c7c92ef3513a0e69df36dc9eb008ee07cbeb48b",
+      "toHash": "a41be1e674b6ccae3e51a0cf55b82d88e387395b3c7ed3ba882eb31c4628f56e",
+      "at": "2026-12-05T12:05:25.964Z"
+    },
+    "https://docs.python.org/3/library/json.html#C->D": {
+      "label": "real",
+      "fromHash": "266a67d49d72038f4c5ff425912345d89c4544d7b54514f70f6af2f9331ced92",
+      "toHash": "14450d17699fad145c57a063c0aa34203f379e477dc1a4faf9c52cd327e5a1ea",
+      "at": "2026-12-06T03:57:21.869Z"
+    },
+    "https://crates.io/crates/serde#C->D": {
+      "label": "noise",
+      "fromHash": "e02527718df5d39d96329b78054b5dcfe0859990544a92e3f59de4a77baf3476",
+      "toHash": "ab0b05e641d457f895566f1bfdf22144334a63f62e3ca87c128813464f349cca",
+      "at": "2026-12-06T04:03:30.170Z"
+    },
+    "https://mastodon.social/@Mastodon#C->D": {
+      "label": "noise",
+      "fromHash": "4147468aae53e087334f69aae9fe813530ab7c364a7e2734ae0ba26326ea36e6",
+      "toHash": "962dbd9c1dd70e335bea06d54305b1b8019fff0df408d77047eab41e5d3c2384",
+      "at": "2026-12-06T16:00:57.848Z"
+    },
+    "https://lwn.net/#C->D": {
+      "label": "noise",
+      "fromHash": "0341648beeced82a7ecde0bea8d337f2ce0db230c5fbef08f891d170b63d072b",
+      "toHash": "fd316856c5622b3512e1a58991526b6e3c6a5a06ae554f84882d4928e36cb972",
+      "at": "2026-12-06T16:01:53.300Z"
+    },
+    "https://simonwillison.net/#C->D": {
+      "label": "real",
+      "fromHash": "a41be1e674b6ccae3e51a0cf55b82d88e387395b3c7ed3ba882eb31c4628f56e",
+      "toHash": "cf1729953ce8fcc545d9bac516a29172fdeb359dd7ae26ff1a0cae95d3032b04",
+      "at": "2026-12-06T16:03:41.990Z"
+    },
+    "https://crates.io/crates/serde#D->E": {
+      "label": "noise",
+      "fromHash": "ab0b05e641d457f895566f1bfdf22144334a63f62e3ca87c128813464f349cca",
+      "toHash": "68b4831c97fdb6fd13e0e0424e59343a5b91da9d1f699b5b1f9a59f29505fa1e",
+      "at": "2026-12-06T16:05:17.033Z"
+    },
+    "https://lwn.net/#D->E": {
+      "label": "real",
+      "fromHash": "fd316856c5622b3512e1a58991526b6e3c6a5a06ae554f84882d4928e36cb972",
+      "toHash": "5bff2d4902f5a304d5cc501efd65e5d3f8dc92e82195793bb75a4d20b582c45b",
+      "at": "2026-12-06T16:07:00.925Z"
+    },
+    "https://simonwillison.net/#D->E": {
+      "label": "unsure",
+      "fromHash": "cf1729953ce8fcc545d9bac516a29172fdeb359dd7ae26ff1a0cae95d3032b04",
+      "toHash": "83c079c88cf64d0069b56456af1da5ad5903d9c6d3157fb89119e455ad458d22",
+      "at": "2026-12-06T16:09:49.572Z"
+    },
+    "https://crates.io/crates/serde#E->F": {
+      "label": "noise",
+      "fromHash": "68b4831c97fdb6fd13e0e0424e59343a5b91da9d1f699b5b1f9a59f29505fa1e",
+      "toHash": "c1504ea5b706c2e995498a5fb19fe57c0345b84e9af1b5793634bfcbf28c772d",
+      "at": "2026-12-07T03:55:18.971Z"
+    },
+    "https://mastodon.social/@Mastodon#E->F": {
+      "label": "noise",
+      "fromHash": "962dbd9c1dd70e335bea06d54305b1b8019fff0df408d77047eab41e5d3c2384",
+      "toHash": "0a9d6f4bb1912891ed28987f445e3282160c475e0f03c50708f887590b6c05b3",
+      "at": "2026-12-07T03:56:14.846Z"
+    },
+    "https://lwn.net/#E->F": {
+      "label": "real",
+      "fromHash": "5bff2d4902f5a304d5cc501efd65e5d3f8dc92e82195793bb75a4d20b582c45b",
+      "toHash": "3b43f38c30b78acebb801999c70204fcc6eb7dff00778e58466f296604431db7",
+      "at": "2026-12-07T03:58:00.561Z"
+    },
+    "https://simonwillison.net/#E->F": {
+      "label": "real",
+      "fromHash": "83c079c88cf64d0069b56456af1da5ad5903d9c6d3157fb89119e455ad458d22",
+      "toHash": "67e01236eafc44f705d13345ae21e4f23f48ad3a8bc7b9f40be1bfcafc0f79aa",
+      "at": "2026-12-07T03:58:54.201Z"
+    }
+  }
+}
