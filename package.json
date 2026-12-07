@@ -32,6 +32,7 @@
     "bench:run": "tsx scripts/benchmark.ts",
     "bench:label": "tsx scripts/label.ts",
     "bench:detect": "tsx scripts/detect.ts",
+    "analyze": "tsx scripts/analyze.ts",
     "webhook-receiver": "tsx scripts/webhook-receiver.ts"
   },
   "dependencies": {
