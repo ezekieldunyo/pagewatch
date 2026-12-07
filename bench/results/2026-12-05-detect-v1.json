@@ -1,6 +1,7 @@
 {
   "runId": "2026-12-05",
-  "generatedAt": "2026-12-07T04:00:36.312Z",
+  "rules": "v1",
+  "generatedAt": "2026-12-07T04:41:34.131Z",
   "pairs": [
     {
       "id": "https://docs.python.org/3/library/json.html#A->B",
