@@ -43,6 +43,40 @@ export const ROUNDS: Round[] = [
 
 export const CREDIT_CAP = 100;
 
+/**
+ * Held-out set 2 (approved 2026-12-07): the same 10 held-out pages, 4 rounds
+ * about 6 hours apart, 40 credits planned. Collected after rules v2 were
+ * frozen, and labelled blind before `pnpm bench:detect` runs.
+ */
+export const HELDOUT2_ROUNDS: Round[] = [
+  { id: 'A', offsetHours: 0, pages: 'heldOut' },
+  { id: 'B', offsetHours: 6, pages: 'heldOut' },
+  { id: 'C', offsetHours: 12, pages: 'heldOut' },
+  { id: 'D', offsetHours: 18, pages: 'heldOut' },
+];
+
+export const PLAN_IDS = ['day6', 'heldout2'] as const;
+export type PlanId = (typeof PLAN_IDS)[number];
+export type Plan = { id: PlanId; title: string; creditCap: number; rounds: Round[] };
+
+export const PLANS: Record<PlanId, Plan> = {
+  day6: {
+    id: 'day6',
+    title: 'Day 6: benchmark (A-C, 19 pages) and held-out set 1 (D-F, 10 pages)',
+    creditCap: CREDIT_CAP,
+    rounds: ROUNDS,
+  },
+  heldout2: {
+    id: 'heldout2',
+    title: 'Held-out set 2: 10 held-out pages, 4 rounds 6 h apart',
+    creditCap: 45,
+    rounds: HELDOUT2_ROUNDS,
+  },
+};
+
+/** A results file without a plan is the original day-6 run. */
+export const planOf = (file: { plan?: PlanId }): Plan => PLANS[file.plan ?? 'day6'];
+
 export type ErrorType =
   | 'rate_limited'
   | 'timeout'

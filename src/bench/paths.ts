@@ -21,4 +21,16 @@ export const runIdOf = (resultsPath: string) =>
   resultsPath.match(/(\d{4}-\d{2}-\d{2})\.json$/)![1]!;
 export const snapshotsRoot = (runId: string) => `${SNAPSHOTS_DIR}/${runId}`;
 export const labelsPath = (runId: string) => `${LABELS_DIR}/${runId}.json`;
-export const detectPath = (runId: string) => `${RESULTS_DIR}/${runId}-detect.json`;
+/** Detector verdicts for one run with one version of the noise rules. */
+export const detectPath = (runId: string, rules: string) =>
+  `${RESULTS_DIR}/${runId}-detect-${rules}.json`;
+export const resultsPathOf = (runId: string) => `${RESULTS_DIR}/${runId}.json`;
+
+/** Every run's results file, oldest first. */
+export function allResultsPaths(): string[] {
+  if (!existsSync(RESULTS_DIR)) return [];
+  return readdirSync(RESULTS_DIR)
+    .filter((f) => RUN_FILE.test(f))
+    .sort()
+    .map((f) => `${RESULTS_DIR}/${f}`);
+}

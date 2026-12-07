@@ -1,16 +1,23 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { SitesFileSchema } from '../src/bench/sites.js';
 import { FetchFailed, RateLimited } from '../src/contextdev/errors.js';
 import type { FetchResult, PageFetcher } from '../src/contextdev/types.js';
 import { assertReady, NotReadyForDetection, runDetection, score } from '../src/bench/detect.js';
 import { LabelStore, unlabelled } from '../src/bench/labels.js';
 import { buildPairs } from '../src/bench/pairs.js';
-import { MemoryResultsStore } from '../src/bench/results.js';
+import { FileResultsStore, MemoryResultsStore } from '../src/bench/results.js';
 import {
   BenchStopped,
   collect,
   creditsSpent,
   Pacer,
+  pagesForRound,
   phrasePresent,
+  planOf,
+  PLANS,
   ROUNDS,
   runRound,
   type BenchDeps,
@@ -274,5 +281,58 @@ describe('detection gate and replay', () => {
 
     // The unsure pair is left out of the score.
     expect(score(verdicts, (v) => v.alerted)).toMatchObject({ tp: 1, fp: 0, fn: 0, tn: 2 });
+  });
+});
+
+describe('plans', () => {
+  const realSites = SitesFileSchema.parse(
+    JSON.parse(readFileSync('bench/sites.json', 'utf8')),
+  ).sites;
+  const planned = (id: keyof typeof PLANS) =>
+    PLANS[id].rounds.reduce((n, r) => n + pagesForRound(realSites, r).length, 0);
+
+  it('treats a results file without a plan as the day-6 run', () => {
+    expect(planOf({}).id).toBe('day6');
+    expect(planOf({ plan: 'heldout2' }).id).toBe('heldout2');
+  });
+
+  it('held-out set 2: the 10 held-out pages, 4 rounds 6 h apart, 40 fetches under a 45 cap', () => {
+    const plan = PLANS.heldout2;
+    expect(plan.rounds.map((r) => r.offsetHours)).toEqual([0, 6, 12, 18]);
+    for (const r of plan.rounds) {
+      expect(pagesForRound(realSites, r).map((s) => s.url)).toEqual(
+        realSites.filter((s) => s.heldOut).map((s) => s.url),
+      );
+    }
+    expect(planned('heldout2')).toBe(40);
+    expect(plan.creditCap).toBe(45);
+  });
+
+  it('keeps the day-6 plan as it ran', () => {
+    expect(planned('day6')).toBe(87);
+    expect(PLANS.day6.creditCap).toBe(100);
+  });
+});
+
+describe('FileResultsStore', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pagewatch-results-'));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('refuses to open a missing file without initial values', () => {
+    expect(() => new FileResultsStore(join(dir, 'missing.json'))).toThrow(/doesn't exist/);
+  });
+
+  it('saves a new run with its plan and reads it back', async () => {
+    const path = join(dir, '2026-12-07.json');
+    const store = new FileResultsStore(path, {
+      runId: '2026-12-07',
+      plan: 'heldout2',
+      creditCap: 45,
+      sitesFile: 'bench/sites.json',
+    });
+    await store.save();
+    const again = new FileResultsStore(path);
+    expect(planOf(again.file()).id).toBe('heldout2');
+    expect(again.records()).toEqual([]);
   });
 });

@@ -13,6 +13,7 @@ import { storeFetchResult } from '../crawl/snapshot.js';
 import type { Db } from '../db/client.js';
 import { snapshots, watches } from '../db/schema.js';
 import { diffNormalized } from '../diff/detect.js';
+import { CURRENT_RULES, type RulesVersion } from '../diff/normalize.js';
 import { sharedRegexRunner } from '../diff/safe-regex.js';
 import { normalizePairForWatch } from '../diff/watch-normalize.js';
 import { unlabelled, type Label, type LabelStore } from './labels.js';
@@ -71,7 +72,10 @@ export async function runDetection(deps: {
   records: FetchRecord[];
   snapshots: SnapshotStore;
   labels: LabelStore;
+  /** Which version of the noise rules to replay with (default: the app's). */
+  rules?: RulesVersion;
 }): Promise<PairVerdict[]> {
+  const rules = deps.rules ?? CURRENT_RULES;
   const pairs = new Map(buildPairs(deps.records).map((p) => [p.id, p]));
   const ok = deps.records
     .filter((r) => r.ok && r.snapshotFile)
@@ -90,12 +94,18 @@ export async function runDetection(deps: {
     let prev: { record: FetchRecord; markdown: string; hash: string } | null = null;
     for (const record of ok.filter((r) => r.url === url)) {
       const markdown = deps.snapshots.read(record.snapshotFile!);
-      const outcome = await storeFetchResult(deps.db, watch!, {
-        markdown,
-        raw: { bench: true },
-        latencyMs: record.latencyMs ?? 0,
-        creditsUsed: record.creditsUsed,
-      });
+      const outcome = await storeFetchResult(
+        deps.db,
+        watch!,
+        {
+          markdown,
+          raw: { bench: true },
+          latencyMs: record.latencyMs ?? 0,
+          creditsUsed: record.creditsUsed,
+        },
+        sharedRegexRunner(),
+        rules,
+      );
       await deps.db
         .update(snapshots)
         .set({ fetchedAt: new Date(record.at) })
@@ -105,7 +115,7 @@ export async function runDetection(deps: {
         const pair = pairs.get(pairId(url, prev.record.round, record.round))!;
         const normalizedChanged = prev.hash !== outcome.snapshot.contentHash;
         const n = normalizedChanged
-          ? await normalizePairForWatch(prev.markdown, markdown, [], sharedRegexRunner())
+          ? await normalizePairForWatch(prev.markdown, markdown, [], sharedRegexRunner(), rules)
           : null;
         const changedBlocks = n ? diffNormalized(n.previous, n.current).blocks.length : 0;
         const stored = outcome.change?.diff as { blocks?: unknown[] } | undefined;
