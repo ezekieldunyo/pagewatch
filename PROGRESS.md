@@ -16,13 +16,17 @@ Claude Code appends one section here at the end of each day (see CLAUDE.md).
 
 ## Notes for later
 
-- **After day 6 (detection improvements, from the report):** the held-out
-  noise was live counters, compact relative times ("2d"), rotating sidebar
-  content and reordered lists (REPORT.md section 4). Candidates: a counter
-  rule or per-watch "ignore numbers", compact relative times, a churn
-  warm-up for new watches, order-insensitive list comparison, and per-watch
-  `excludeSelectors` passed to Context.dev. The day-6 pairs can't judge
-  these any more (rules built from them): collect a new held-out set first.
+- **Held-out set 2 (started 2026-12-07):** rules v2 are frozen. When the
+  run has finished: the user labels it blind with `pnpm bench:label`, then
+  `pnpm bench:detect` and `pnpm analyze` fill in the v2 column of REPORT.md
+  3.4, whatever it shows. Changing a rule because of these pairs would make
+  them development data too.
+- **Still open from the report:** a churn warm-up for new watches, and
+  per-watch `excludeSelectors` passed to Context.dev (Bluesky's "suggested
+  accounts" box, iFixit's widgets: the 3 day-6 false alerts v2 doesn't fix).
+- **App databases after the v2 upgrade:** run `pnpm rehash-snapshots` so
+  stored hashes use the v2 normalization (without it, the first comparison
+  after the upgrade takes the slow path; it doesn't cause false alerts).
 - **Day 7 (started early, 2026-12-05):** done so far:
   - CI workflow, LICENSE (MIT), CONTRIBUTING.md and SECURITY.md (`58ac0d6`).
     The repo is on GitHub (private) and CI passes; the actions are on their
@@ -806,3 +810,57 @@ and on to `scripts/webhook-receiver.ts`:
 - [x] `docs/REPORT.md` complete, with tables and two charts
 - [x] Every number in the report can be regenerated with `pnpm analyze`
 - [x] End-of-day routine from CLAUDE.md done
+
+## After day 6 (2026-12-07): noise rules v2 and a second held-out set
+
+The v1 held-out result (precision 46.2%) showed the noise rules don't
+generalize. Fixed before day 7, at the user's request.
+
+### Built
+
+- **Rules v2** in `src/diff/normalize.ts`, one step per cause in REPORT.md
+  section 4: `maskCounters`, `maskCompactTimes`, `collapseLinkList` and
+  `sortListRuns`. Rules are versioned (`RULES_VERSIONS`); the app uses
+  v2, and v1 is kept so the benchmark can replay both.
+- **15 corpus cases** (`test/corpus/33` to `47`): 7 noise cases and 8 guard
+  cases that must still alert (a sale price, stock level, version bump, new
+  headline in a link list, changed ranking, reordered list with an added
+  item, a cable length, tag links turned into content). 36 unit tests.
+- **Bench plans:** `pnpm bench:run start <day6|heldout2>`. `heldout2` is the
+  10 held-out pages, 4 rounds 6 h apart, 40 fetches, cap 45.
+- **`pnpm bench:detect [--run <id>]`** replays a run once per rules version
+  and writes `<run>-detect-v1.json` and `-v2.json`. The v1 replay of day 6
+  reproduced all 68 earlier verdicts.
+- **`pnpm analyze` and REPORT.md** show v1 and v2 side by side (3.4), with
+  held-out set 2 marked pending until it's labelled and detected.
+
+### Results so far
+
+- Corpus: v1 22/29 precision on the 47 cases, v2 22/22; recall 100% for both.
+- Dev set 2 (the old held-out set 1): v2 has 0 false alerts instead of 7, no
+  missed real change. Not evidence: the rules were written from these pairs.
+- Other day-6 pages: 3 false alerts under both versions (Bluesky twice,
+  iFixit once).
+
+### Decisions
+
+- **Held-out set 1 is now dev set 2**, said so in the report. Its v1 score
+  stays the first held-out result; it no longer judges anything new.
+- **Guards before rules.** Each v2 step lists what it must not hide, and those
+  cases are in the corpus. An existing test caught one during this work:
+  `maskCounters` hid "Requires version 2 or later". Fixed by never treating
+  "version" as a counted noun when the number follows it, and requiring a
+  colon or a plural noun in that form. This came from a unit test, not from a
+  held-out pair; the day-6 verdicts were identical before and after.
+- **Numbered lists keep their order**, unordered lists are compared as sets:
+  a ranking changing is a real change, a tag list reshuffled is not.
+- **The same pages again for held-out set 2.** It tests whether v2 holds on
+  new snapshots of the pages that broke v1, not on new kinds of page. Said so
+  in the report.
+
+### Known issues
+
+- Held-out set 2 is small: 30 pairs, and how many have real changes depends
+  on what the pages do in 18 hours.
+- The detect-file rename landed in the `feat(diff)` commit instead of the
+  `chore(bench)` one (it was staged early). No effect on content.

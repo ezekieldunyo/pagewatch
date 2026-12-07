@@ -195,26 +195,27 @@ Try it locally (no real mail or public URL needed):
   only), create a webhook destination for `http://localhost:4000/hook`, then
   run `WEBHOOK_SECRET=<secret> pnpm webhook-receiver`.
 
-| Script                                 | What it does                                                                 |
-| -------------------------------------- | ---------------------------------------------------------------------------- |
-| `pnpm dev` / `pnpm start`              | API server (watch mode / built; `start` also serves the built dashboard)     |
-| `pnpm dev:web`                         | dashboard dev server on :5173 with hot reload, proxying `/api` to :3000      |
-| `pnpm build`                           | compile the server to `dist/` and the dashboard to `web/dist/`               |
-| `pnpm worker`                          | scheduler + crawl worker (uses credits)                                      |
-| `pnpm demo`                            | one-command demo: `.env`, Docker, migrate, seed, build, start (no API key)   |
-| `pnpm seed:demo`                       | replace the demo watches with a week of fixture history (no API calls)       |
-| `pnpm bench:setup`                     | create + migrate the separate benchmark database `pagewatch_bench`           |
-| `pnpm bench:run collect` / `status`    | collect the benchmark rounds (uses credits) / show progress                  |
-| `pnpm bench:label`                     | label snapshot pairs by hand, blind to the detector (q or Ctrl+C to stop)    |
-| `pnpm bench:detect`                    | run change detection on the labelled pairs (needs local snapshots)           |
-| `pnpm analyze`                         | rebuild the tables and charts in `docs/REPORT.md` from committed results     |
-| `pnpm test`                            | Vitest: unit + integration + dashboard (needs docker compose; no API calls)  |
-| `pnpm lint` / `pnpm typecheck`         | ESLint + Prettier check / `tsc` for the server and the dashboard             |
-| `pnpm db:generate` / `pnpm db:migrate` | create / apply Drizzle migrations; apply also encrypts plaintext credentials |
-| `pnpm fetch-once <watchId>`            | fetch one watch now and save a snapshot (uses credits)                       |
-| `pnpm record-fixture <url>`            | save a real API response as a test fixture (uses credits)                    |
-| `pnpm rehash-snapshots`                | recompute snapshot hashes after changing normalization rules (no API calls)  |
-| `pnpm webhook-receiver`                | local receiver that verifies webhook signatures (needs `WEBHOOK_SECRET`)     |
+| Script                                 | What it does                                                                            |
+| -------------------------------------- | --------------------------------------------------------------------------------------- |
+| `pnpm dev` / `pnpm start`              | API server (watch mode / built; `start` also serves the built dashboard)                |
+| `pnpm dev:web`                         | dashboard dev server on :5173 with hot reload, proxying `/api` to :3000                 |
+| `pnpm build`                           | compile the server to `dist/` and the dashboard to `web/dist/`                          |
+| `pnpm worker`                          | scheduler + crawl worker (uses credits)                                                 |
+| `pnpm demo`                            | one-command demo: `.env`, Docker, migrate, seed, build, start (no API key)              |
+| `pnpm seed:demo`                       | replace the demo watches with a week of fixture history (no API calls)                  |
+| `pnpm bench:setup`                     | create + migrate the separate benchmark database `pagewatch_bench`                      |
+| `pnpm bench:run start <plan>`          | start a benchmark run: `day6` or `heldout2` (no API calls yet)                          |
+| `pnpm bench:run collect` / `status`    | collect the latest run's rounds (uses credits) / show progress                          |
+| `pnpm bench:label`                     | label snapshot pairs by hand, blind to the detector (q or Ctrl+C to stop)               |
+| `pnpm bench:detect [--run <id>]`       | run change detection with rules v1 and v2 on the labelled pairs (needs local snapshots) |
+| `pnpm analyze`                         | rebuild the tables and charts in `docs/REPORT.md` from committed results                |
+| `pnpm test`                            | Vitest: unit + integration + dashboard (needs docker compose; no API calls)             |
+| `pnpm lint` / `pnpm typecheck`         | ESLint + Prettier check / `tsc` for the server and the dashboard                        |
+| `pnpm db:generate` / `pnpm db:migrate` | create / apply Drizzle migrations; apply also encrypts plaintext credentials            |
+| `pnpm fetch-once <watchId>`            | fetch one watch now and save a snapshot (uses credits)                                  |
+| `pnpm record-fixture <url>`            | save a real API response as a test fixture (uses credits)                               |
+| `pnpm rehash-snapshots`                | recompute snapshot hashes after changing normalization rules (no API calls)             |
+| `pnpm webhook-receiver`                | local receiver that verifies webhook signatures (needs `WEBHOOK_SECRET`)                |
 
 `pnpm install` also sets up a git pre-commit hook (`.githooks/pre-commit`) that
 runs `pnpm lint` and `pnpm typecheck`. Run `pnpm test` before pushing.
