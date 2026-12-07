@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 452" width="760" height="452" role="img" aria-labelledby="title desc">
-<title id="title">Held-out pairs: what Pagewatch did with each</title>
+<title id="title">Held-out set 1, rules v1: what Pagewatch did with each pair</title>
 <desc id="desc">Stacked bars for 10 held-out pages showing, per snapshot pair, whether it was a real change or noise and whether Pagewatch alerted.</desc>
 <style>
   .bg { fill: #ffffff; }
@@ -21,7 +21,7 @@
   text { font-family: -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
 </style>
 <rect class="bg" width="760" height="452" rx="8"/>
-<text class="t1" x="24" y="32" font-size="16" font-weight="600">Held-out pairs: what Pagewatch did with each</text>
+<text class="t1" x="24" y="32" font-size="16" font-weight="600">Held-out set 1, rules v1: what Pagewatch did with each pair</text>
 <text class="t2" x="24" y="50" font-size="12">10 pages, 5 consecutive snapshot pairs each, labelled by a person before the detector ran.</text>
 <rect class="s1" x="24" y="64" width="12" height="12" rx="3"/>
 <text class="t1" x="41" y="74" font-size="12">Real change, alerted</text>

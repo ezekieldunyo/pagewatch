@@ -7,7 +7,13 @@ measures both halves on real pages: how 19 public pages came back through
 Context.dev, and how well Pagewatch's change detection told real changes from
 noise on pairs of snapshots taken over 48 hours.
 
-Data collected 2026-12-05 03:52 UTC to 2026-12-07 03:53 UTC. Every number in a
+It reports two versions of the noise rules. **Rules v1** were evaluated on a
+held-out set and did not generalize (precision 46.2%). **Rules v2** fix the
+four causes found there, and are being evaluated on a **new** held-out set
+collected after they were frozen; the two results are shown side by side in
+[3.4](#34-rules-v1-and-v2-side-by-side).
+
+Day-6 data collected 2026-12-05 03:52 UTC to 2026-12-07 03:53 UTC. Every number in a
 generated block below comes from committed files and is rebuilt by
 `pnpm analyze` (see [Reproducing](#reproducing-these-numbers)).
 
@@ -15,17 +21,18 @@ generated block below comes from committed files and is rebuilt by
 
 <!-- analyze:tldr -->
 
-- **Held-out change detection (main result):** on 50 consecutive snapshot pairs from 10 pages, labelled blind by a person before the detector ran, Pagewatch alerted on 6/6 real changes (recall 100.0%) with precision 46.2%: 7 false alerts out of 43 noise pairs. 1 pair labelled "unsure" is not scored.
-- **Where the noise came from:** 35 of the 50 held-out pairs were byte-identical. Of the 8 that changed but were labelled noise, normalization alone flagged 8 and churn suppression removed 1. What the remaining noise was is in "What made change detection hard" below.
-- **Fetching:** 87/87 fetches succeeded and the key phrase was found in 87 of them, across docs, SPAs, shops and news (19 pages). Each fetch cost 1 credit; the run used 87.
-- **Development corpus (context only):** 32 hand-written cases, precision 100.0% and recall 100.0%. The rules were tuned on these, so they are not evidence that the rules generalize; the held-out numbers are.
+- **Rules v1 on held-out set 1 (the first result):** on 50 consecutive snapshot pairs from 10 pages, labelled blind before the detector ran, Pagewatch alerted on 6/6 real changes (recall 100.0%) with precision 46.2%: 7 false alerts out of 43 noise pairs. The noise rules did not generalize to these pages.
+- **Rules v2 on new pages (held-out set 2):** pending. The same 10 pages are being collected again (4 rounds about 6 hours apart), after rules v2 were frozen, and will be labelled blind before the detector runs.
+- **Rules v2 were built from held-out set 1**, which is therefore now a development set ("dev set 2"). On it, v2 has 0 false alerts instead of 7, with recall 100.0%; that shows the rules do what they were written for, not that they generalize.
+- **Fetching:** 87/87 day-6 fetches succeeded and the key phrase was found in 87 of them, across docs, SPAs, shops and news (19 pages), at 1 credit per fetch.
 
 <!-- /analyze:tldr -->
 
-The short version: Pagewatch caught every change a person said they'd want an
-alert for, but it also alerted on 7 of the 8 held-out pairs where text changed
-without mattering. Normalization and churn suppression handle the noise they
-were built for; the noise on these pages was mostly of other kinds (section 4).
+The short version: rules v1 caught every change a person said they'd want an
+alert for, but also alerted on 7 of the 8 held-out pairs where text changed
+without mattering. Rules v2 remove those false alerts on the same pairs, but
+those pairs were used to write v2, so that is not evidence. The evidence will
+be held-out set 2.
 
 ## 2. Setup
 
@@ -57,7 +64,7 @@ were built for; the noise on these pages was mostly of other kinds (section 4).
 | D, E, F |    10 | +24 h, +36 h, +48 h         | held-out pages: 5 pairs a page  |
 
 The 10 held-out pages (`heldOut: true` in
-[`bench/sites.json`](../bench/sites.json)) are the **main result**: they were
+[`bench/sites.json`](../bench/sites.json)) gave the **v1 result**: they were
 chosen before any fetch to mix pages that change for real (news fronts, a
 changelog, a shop) with pages that shouldn't change (Python docs, a static
 quotes page), and no detection rule was changed after seeing them. The other
@@ -75,7 +82,7 @@ running it. Round C started 2 minutes late; the other rounds started within a
 minute of their due time. Pairs compare snapshots, not times, so this changes
 no result.
 
-### Credit plan (approved 2026-12-05, before any fetch)
+### Day-6 credit plan (approved 2026-12-05, before any fetch)
 
 **Budget.** The last balance the API reported was **998 credits**
 (`key_metadata.credits_remaining` on the 2026-12-04 fetch). The project rule
@@ -101,6 +108,34 @@ The run used exactly the planned 87 credits; the reserve was not touched
 - A stop once the credits spent (as the API reports them) reach the cap, and
   on a payment or authentication error.
 - Credits used and remaining logged after every fetch.
+
+### Protocol change after the first result (2026-12-07)
+
+The v1 result showed the noise rules don't generalize. Rules v2 were then
+written to fix the four causes in [section 4](#4-what-made-change-detection-hard),
+by reading the day-6 false alerts. That has two consequences, and the report
+keeps them visible rather than hiding them:
+
+- **Held-out set 1 is now a development set ("dev set 2").** Its 50 pairs
+  were looked at to write v2, so v2's score on them only shows that the rules
+  do what they were written for. Its v1 score stays the first held-out result.
+  The other 9 day-6 pages were looked at too and are also development data.
+- **A new held-out set ("held-out set 2") judges v2.** The same 10 pages are
+  fetched again, after v2 was committed and before any of the new snapshots
+  were looked at. A person labels every changed pair with `pnpm bench:label`,
+  blind to the detector, and only then does `pnpm bench:detect` run, with
+  both rules versions. No rule is changed because of these pairs; any later
+  change would make them development data too.
+
+| Held-out set 2 | Pages | When (from the first fetch) | Pairs                 |
+| -------------- | ----: | --------------------------- | --------------------- |
+| Rounds A–D     |    10 | +0 h, +6 h, +12 h, +18 h    | 3 a page, 30 in total |
+
+**Credit plan for held-out set 2 (approved 2026-12-07).** 4 rounds of 10
+plain scrapes is **40 credits**, plus 5 in reserve for retries, so the harness
+stops at a **hard cap of 45**. The balance after day 6 was 909, so this is
+about 5% of it. The same limits as day 6 apply (below). Credits actually used
+are in [3.1](#31-fetching-through-contextdev).
 
 ### Pre-flight checks (2026-12-05, no credits used)
 
@@ -166,9 +201,9 @@ owners.
 
 <!-- analyze:credits -->
 
-| Fetches | Failed | Credits used | Credits per fetch | Balance before | Balance after |
-| ------: | -----: | -----------: | ----------------: | -------------: | ------------: |
-|      87 |      0 |           87 |                 1 |            998 |           909 |
+| Run                | Fetches | Failed | Credits used / cap | Per fetch | Balance before | Balance after |
+| ------------------ | ------: | -----: | -----------------: | --------: | -------------: | ------------: |
+| 2026-12-05 (day 6) |      87 |      0 |           87 / 100 |         1 |            998 |           909 |
 
 <!-- /analyze:credits -->
 
@@ -182,45 +217,44 @@ the slowest were a 10.4 s fetch of web-scraping.dev and 6 to 7 s fetches of
 the Mastodon and Bluesky profiles. Median sizes follow the page type: news
 fronts and docs are large, product pages and SPAs small.
 
-### 3.2 Change detection on the held-out pages (main result)
+### 3.2 Rules v1 on held-out set 1 (the v1 result)
 
 <!-- analyze:labels -->
 
-| Pairs               | Total | Byte-identical | Real change | Noise | Unsure |
-| ------------------- | ----: | -------------: | ----------: | ----: | -----: |
-| Held-out (10 pages) |    50 |             35 |           6 |     8 |      1 |
-| Other pages (9)     |    18 |             13 |           0 |     3 |      2 |
-| All                 |    68 |             48 |           6 |    11 |      3 |
+| Pairs                                 | Total | Byte-identical | Real change | Noise | Unsure |
+| ------------------------------------- | ----: | -------------: | ----------: | ----: | -----: |
+| Held-out set 1 / dev set 2 (10 pages) |    50 |             35 |           6 |     8 |      1 |
+| Other day-6 pages (9)                 |    18 |             13 |           0 |     3 |      2 |
 
 <!-- /analyze:labels -->
 
-**Held-out pairs, scored** ("unsure" pairs excluded; byte-identical pairs
-count as noise):
+**Held-out set 1, scored with rules v1** ("unsure" pairs excluded;
+byte-identical pairs count as noise):
 
-<!-- analyze:heldout -->
+<!-- analyze:v1-result -->
 
-| Detector                          | Scored pairs |    Precision |       Recall | False alerts (FP / noise pairs) | Missed |
-| --------------------------------- | -----------: | -----------: | -----------: | ------------------------------: | -----: |
-| Normalization only                |           49 | 42.9% (6/14) | 100.0% (6/6) |                    18.6% (8/43) |      0 |
-| Pagewatch (normalization + churn) |           49 | 46.2% (6/13) | 100.0% (6/6) |                    16.3% (7/43) |      0 |
+| Detector                | Scored pairs |    Precision |       Recall | False alerts (FP / noise pairs) | Missed |
+| ----------------------- | -----------: | -----------: | -----------: | ------------------------------: | -----: |
+| Normalization only (v1) |           49 | 42.9% (6/14) | 100.0% (6/6) |                    18.6% (8/43) |      0 |
+| Pagewatch (v1)          |           49 | 46.2% (6/13) | 100.0% (6/6) |                    16.3% (7/43) |      0 |
 
-<!-- /analyze:heldout -->
+<!-- /analyze:v1-result -->
 
 **The same, counting only the pairs whose bytes changed.** Byte-identical
 pairs are easy (no detector alerts on them), so this is the harder view:
 
-<!-- analyze:heldout-changed -->
+<!-- analyze:v1-changed -->
 
-| Detector                          | Scored pairs |    Precision |       Recall | False alerts (FP / noise pairs) | Missed |
-| --------------------------------- | -----------: | -----------: | -----------: | ------------------------------: | -----: |
-| Normalization only                |           14 | 42.9% (6/14) | 100.0% (6/6) |                    100.0% (8/8) |      0 |
-| Pagewatch (normalization + churn) |           14 | 46.2% (6/13) | 100.0% (6/6) |                     87.5% (7/8) |      0 |
+| Detector                | Scored pairs |    Precision |       Recall | False alerts (FP / noise pairs) | Missed |
+| ----------------------- | -----------: | -----------: | -----------: | ------------------------------: | -----: |
+| Normalization only (v1) |           14 | 42.9% (6/14) | 100.0% (6/6) |                    100.0% (8/8) |      0 |
+| Pagewatch (v1)          |           14 | 46.2% (6/13) | 100.0% (6/6) |                     87.5% (7/8) |      0 |
 
-<!-- /analyze:heldout-changed -->
+<!-- /analyze:v1-changed -->
 
-![Held-out pairs per page: real changes alerted, false alerts, noise with no alert, unsure and byte-identical pairs](img/heldout-pairs.svg)
+![Held-out set 1 pairs per page with rules v1: real changes alerted, false alerts, noise with no alert, unsure and byte-identical pairs](img/heldout-pairs.svg)
 
-<!-- analyze:pages -->
+<!-- analyze:v1-pages -->
 
 | Held-out page                       | Category               | Identical | Real, alerted | Real, missed | Noise, alerted | Noise, no alert | Unsure |
 | ----------------------------------- | ---------------------- | --------: | ------------: | -----------: | -------------: | --------------: | -----: |
@@ -235,7 +269,7 @@ pairs are easy (no detector alerts on them), so this is the harder view:
 | simonwillison.net                   | News / blogs           |         0 |             3 |            0 |              1 |               0 |      1 |
 | blog.github.com/changelog           | News / blogs           |         5 |             0 |            0 |              0 |               0 |      0 |
 
-<!-- /analyze:pages -->
+<!-- /analyze:v1-pages -->
 
 **Reading it.** Recall was perfect on a small number of real changes (6, on
 3 pages): new posts on simonwillison.net and LWN, and new content in the
@@ -246,61 +280,120 @@ and simonwillison.net (1). Churn suppression removed one false alert: on
 crates.io the download counters changed in 4 of 5 comparisons, so by the
 fifth pair they were treated as noise.
 
-### 3.3 Pairs labelled "unsure" (not scored)
+### 3.3 Rules v2
+
+Four new steps in [`src/diff/normalize.ts`](../src/diff/normalize.ts), one
+per cause in section 4. Each one was written together with the cases it must
+**not** hide, because a rule that hides real changes is worse than a noisy
+one. All of them are in the development corpus
+([`test/corpus/33`](../test/corpus) to `47`) and unit tests.
+
+| Step               | Hides                                                                                        | Must still alert on (guard cases)                                                                                                |
+| ------------------ | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `maskCounters`     | a number next to a counted noun: "1,204 Recent downloads", "comments: 14", "1,402 reviews"   | prices ("$31.41"), stock ("Only 9 left"), versions ("v1.0.228"), seats, years in a sentence                                      |
+| `maskCompactTimes` | "2d", "5h", "1mo" as a whole link text, after a `•` `·` `\|` separator, before "ago"         | "3m long" (a length), "2D"/"4K" (upper case), model numbers                                                                      |
+| `collapseLinkList` | a line of 3+ short links into the same section of one site (a tag line like "On [python] …") | a list of headlines (long link text), links to different sections or sites, a sentence with links, tag links turned into content |
+| `sortListRuns`     | the same unordered list items in a new order                                                 | an item added to a reordered list; numbered lists (a ranking keeps its order)                                                    |
+
+The app uses v2. `pnpm bench:detect` replays every run with both versions,
+so each pair has a v1 and a v2 verdict.
+
+### 3.4 Rules v1 and v2 side by side
+
+The v1 column is the first held-out result. The v2 column is the new held-out
+set, judged with the rules frozen before it was collected. The last column runs
+v1 on the same new pairs, so v1 and v2 can also be compared on identical data.
+
+<!-- analyze:comparison -->
+
+|                                    | v1 result: held-out set 1, rules v1 | v2 result: held-out set 2, rules v2 | Held-out set 2, rules v1 (same pairs) |
+| ---------------------------------- | ----------------------------------: | ----------------------------------: | ------------------------------------: |
+| Pairs                              |              50 (35 byte-identical) |                             pending |                               pending |
+| Labels                             |        6 real / 43 noise / 1 unsure |                             pending |                               pending |
+| Precision                          |                        46.2% (6/13) |                             pending |                               pending |
+| Recall                             |                        100.0% (6/6) |                             pending |                               pending |
+| False alerts / noise pairs         |                        7/43 (16.3%) |                             pending |                               pending |
+| False alerts / changed noise pairs |                         7/8 (87.5%) |                             pending |                               pending |
+
+<!-- /analyze:comparison -->
+
+### 3.5 Dev set 2: both rules on held-out set 1 (not evidence)
+
+Rules v2 were written by reading these pairs' false alerts, so this table
+shows that v2 removes the noise it was built for and misses no real change
+there. It says nothing about new pages; that is 3.6's job.
+
+<!-- analyze:devset2 -->
+
+| Detector                                 | Scored pairs |    Precision |       Recall | False alerts (FP / noise pairs) | Missed |
+| ---------------------------------------- | -----------: | -----------: | -----------: | ------------------------------: | -----: |
+| Pagewatch, rules v1                      |           49 | 46.2% (6/13) | 100.0% (6/6) |                    16.3% (7/43) |      0 |
+| Pagewatch, rules v2                      |           49 | 100.0% (6/6) | 100.0% (6/6) |                     0.0% (0/43) |      0 |
+| Pagewatch, rules v1 (changed pairs only) |           14 | 46.2% (6/13) | 100.0% (6/6) |                     87.5% (7/8) |      0 |
+| Pagewatch, rules v2 (changed pairs only) |           14 | 100.0% (6/6) | 100.0% (6/6) |                      0.0% (0/8) |      0 |
+
+<!-- /analyze:devset2 -->
+
+### 3.6 Held-out set 2 (the v2 result)
+
+<!-- analyze:heldout2 -->
+
+_Pending: held-out set 2 is being collected (`pnpm bench:run status`). Its pairs are labelled blind with `pnpm bench:label` before `pnpm bench:detect` runs, and this block fills in with `pnpm analyze` after that._
+
+<!-- /analyze:heldout2 -->
+
+### 3.7 Pairs labelled "unsure" (not scored)
 
 <!-- analyze:unsure -->
 
-| Pair                                     | Set      | Normalization only | Pagewatch             |
-| ---------------------------------------- | -------- | ------------------ | --------------------- |
-| hn.algolia.com/?q=crawler A→B            | other    | changed            | alerted (1 block(s))  |
-| ifixit.com/products/pro-tech-toolkit B→C | other    | changed            | alerted (54 block(s)) |
-| simonwillison.net D→E                    | held-out | changed            | alerted (5 block(s))  |
+| Pair                                     | Set                | Pagewatch, rules v1   | Pagewatch, rules v2   |
+| ---------------------------------------- | ------------------ | --------------------- | --------------------- |
+| hn.algolia.com/?q=crawler A→B            | other day-6        | alerted (1 block(s))  | alerted (1 block(s))  |
+| ifixit.com/products/pro-tech-toolkit B→C | other day-6        | alerted (54 block(s)) | alerted (41 block(s)) |
+| simonwillison.net D→E                    | held-out 1 / dev 2 | alerted (5 block(s))  | alerted (5 block(s))  |
 
 <!-- /analyze:unsure -->
 
-Pagewatch alerted on all three. The simonwillison.net pair is the
+Both rules versions alerted on all three day-6 unsure pairs. The
+simonwillison.net pair is the
 [video-title edge case](#52-simonwillisonnet-video-titles-that-come-and-go):
-the posts didn't change, but the extraction did. The iFixit pair changed in 54
-blocks: a new review pushed the others down the list, the review counts went
-up, the FixBot question box reappeared and the related-products strip
-rotated. The HN Algolia pair changed only one line, the result count and
-query time. Whether a
-watcher wants those is a judgement call, which is why they're kept apart.
+the posts didn't change, but the extraction did. The iFixit pair changed in
+dozens of blocks: a new review pushed the others down the list, the review
+counts went up, the FixBot question box reappeared and the related-products
+strip rotated. The HN Algolia pair changed only one line, the result count and
+query time. Whether a watcher wants those is a judgement call, which is why
+they're kept apart.
 
-### 3.4 Context: the other pages, all pairs, and the development corpus
+### 3.8 Context: the other day-6 pages and the development corpus
 
-**The 9 non-held-out pages** (2 pairs each; no real changes were labelled):
+**The 9 non-held-out day-6 pages** (2 pairs each; no real changes were
+labelled). These were also read while writing v2, so they are development data
+for v2:
 
 <!-- analyze:other -->
 
-| Detector                          | Scored pairs |  Precision |    Recall | False alerts (FP / noise pairs) | Missed |
-| --------------------------------- | -----------: | ---------: | --------: | ------------------------------: | -----: |
-| Normalization only                |           16 | 0.0% (0/3) | n/a (0/0) |                    18.8% (3/16) |      0 |
-| Pagewatch (normalization + churn) |           16 | 0.0% (0/3) | n/a (0/0) |                    18.8% (3/16) |      0 |
+| Detector            | Scored pairs |  Precision |    Recall | False alerts (FP / noise pairs) | Missed |
+| ------------------- | -----------: | ---------: | --------: | ------------------------------: | -----: |
+| Pagewatch, rules v1 |           16 | 0.0% (0/3) | n/a (0/0) |                    18.8% (3/16) |      0 |
+| Pagewatch, rules v2 |           16 | 0.0% (0/3) | n/a (0/0) |                    18.8% (3/16) |      0 |
 
 <!-- /analyze:other -->
 
-**All 68 pairs together:**
+v2 removes none of the three false alerts here: two on the Bluesky profile
+(its "suggested accounts" box changes, which no v2 rule targets) and one on
+the iFixit product page (rotating product and question widgets).
 
-<!-- analyze:all -->
-
-| Detector                          | Scored pairs |    Precision |       Recall | False alerts (FP / noise pairs) | Missed |
-| --------------------------------- | -----------: | -----------: | -----------: | ------------------------------: | -----: |
-| Normalization only                |           65 | 35.3% (6/17) | 100.0% (6/6) |                   18.6% (11/59) |      0 |
-| Pagewatch (normalization + churn) |           65 | 37.5% (6/16) | 100.0% (6/6) |                   16.9% (10/59) |      0 |
-
-<!-- /analyze:all -->
-
-**Day-3 development corpus** ([`test/corpus/`](../test/corpus)): hand-written
-cases the normalization rules were built and tuned against. A perfect score
-here shows the rules do what they were written to do; the held-out numbers
-above show how far that carries to pages nobody tuned for.
+**Development corpus** ([`test/corpus/`](../test/corpus)): hand-written
+cases the rules were built and tuned against, 32 from day 3 and 15 added with
+v2 (7 noise cases and 8 guard cases). A perfect score here shows the rules do
+what they were written to do, nothing more.
 
 <!-- analyze:corpus -->
 
-| Cases | Real changes | Noise |      Precision |         Recall |
-| ----: | -----------: | ----: | -------------: | -------------: |
-|    32 |           14 |    18 | 100.0% (14/14) | 100.0% (14/14) |
+| Rules | Cases | Real changes | Noise |      Precision |         Recall |
+| ----- | ----: | -----------: | ----: | -------------: | -------------: |
+| v1    |    47 |           22 |    25 |  75.9% (22/29) | 100.0% (22/22) |
+| v2    |    47 |           22 |    25 | 100.0% (22/22) | 100.0% (22/22) |
 
 <!-- /analyze:corpus -->
 
@@ -311,32 +404,27 @@ removes the noise the development corpus covers (whitespace, tracking
 parameters, "3 hours ago", copyright years, cookie and newsletter banners,
 "Related articles" blocks). The held-out noise was of other kinds:
 
-| Kind of noise              | Where (held-out pairs)             | Example                                                                                     | Handled?                                                                               |
-| -------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Live counters              | crates.io (4 pairs), LWN (1)       | "492,566,007 Recent downloads" becomes "494,062,112"; "comments: 10" becomes "comments: 12" | Only by churn: crates.io's counters were suppressed on the 4th change in 5 comparisons |
-| Compact relative times     | Mastodon (2)                       | a post's age "2d" becomes "3d"                                                              | No: normalization matches "2 days ago", not "2d"                                       |
-| Rotating sidebar content   | simonwillison.net (1)              | the "On [tags]" line shows a different set of tags each fetch                               | No: it changed every round, but a page needs 5 comparisons before churn applies        |
-| List items swapping places | crates.io (2, with the counters)   | the keyword and category lists come back in a different order                               | No: the block diff is order-sensitive                                                  |
-| Extraction differences     | docs.python.org, simonwillison.net | see section 5                                                                               | No, and arguably shouldn't be hidden: the watcher does see the new text                |
+| Kind of noise              | Where (held-out set 1 pairs)       | Example                                                                                     | Rules v1                                                                               | Rules v2                                          |
+| -------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| Live counters              | crates.io (4 pairs), LWN (1)       | "492,566,007 Recent downloads" becomes "494,062,112"; "comments: 10" becomes "comments: 12" | Only by churn: crates.io's counters were suppressed on the 4th change in 5 comparisons | `maskCounters`                                    |
+| Compact relative times     | Mastodon (2)                       | a post's age "2d" becomes "3d"                                                              | No: normalization matches "2 days ago", not "2d"                                       | `maskCompactTimes`                                |
+| Rotating sidebar content   | simonwillison.net (1)              | the "On [tags]" line shows a different set of tags each fetch                               | No: it changed every round, but a page needs 5 comparisons before churn applies        | `collapseLinkList`                                |
+| List items swapping places | crates.io (2, with the counters)   | the keyword and category lists come back in a different order                               | No: the block diff is order-sensitive                                                  | `sortListRuns`                                    |
+| Extraction differences     | docs.python.org, simonwillison.net | see section 5                                                                               | No                                                                                     | No, on purpose: the watcher does see the new text |
 
 Outside the held-out set, the same kinds showed up again: Bluesky's
 "suggested accounts" list and a count on the profile, iFixit's "20 hours ago"
 becoming "24 hours ago" next to rotating widgets, and the HN Algolia result
-count.
+count. Those pairs still alert under v2: the rotating "suggested accounts"
+box and iFixit's widgets are not covered by any v2 rule.
 
-What this suggests, without tuning anything against these pairs (by the
-protocol, any rule changed because of them moves those pairs into the
-development set):
+Two things v2 does not change:
 
-- **Numbers that only count things** ("N downloads", "comments: N",
-  "N results") are the biggest single source. A per-watch option to ignore
-  numbers inside a block, or a built-in "counter" rule, would remove most of
-  it. Per-watch ignore patterns already exist and would handle each case today.
-- **Churn suppression needs history.** It needs 5 comparisons per block, so a
-  freshly added watch sends its first noisy alerts before it can learn.
+- **Churn suppression still needs history.** It needs 5 comparisons per block,
+  so a freshly added watch sends its first noisy alerts before it can learn.
   A warm-up period (or a first few silent fetches) would help.
-- **Order-insensitive comparison for lists** would catch reordered tag and
-  category lists.
+- **Per-watch ignore patterns** remain the escape hatch for page-specific
+  noise, like the Bluesky box.
 
 ## 5. Extraction edge cases worth sharing with Context.dev
 
@@ -431,13 +519,11 @@ alert from there.
 
 ## 8. What I'd build next
 
-1. **Counter and compact-time handling** (section 4), evaluated on a new
-   held-out set, since these pairs can no longer be used to judge a rule
-   built from them.
+1. **Finish the v2 evaluation**: label held-out set 2 blind, run the
+   detector, and report the v2 column of 3.4 whatever it shows.
 2. **Context.dev monitors as a trigger** (section 7), verifying the
    `X-Context-Signature` header on incoming webhooks.
-3. **Churn warm-up** for new watches, and **order-insensitive list
-   comparison**.
+3. **Churn warm-up** for new watches.
 4. **Per-watch `excludeSelectors`**, passed to Context.dev, so known noisy
    regions (a tag cloud, a "suggested accounts" box) are dropped at the
    source.
@@ -446,12 +532,12 @@ alert from there.
 
 ## Reproducing these numbers
 
-All inputs are committed: [`bench/sites.json`](../bench/sites.json),
-[`bench/results/2026-12-05.json`](../bench/results/2026-12-05.json) (every
-fetch), [`bench/labels/2026-12-05.json`](../bench/labels/2026-12-05.json) (the
+All inputs are committed: [`bench/sites.json`](../bench/sites.json), and per
+run (`2026-12-05` is day 6; held-out set 2 is the run started 2026-12-07)
+`bench/results/<run>.json` (every fetch), `bench/labels/<run>.json` (the
 human labels, tied to snapshot hashes) and
-[`bench/results/2026-12-05-detect.json`](../bench/results/2026-12-05-detect.json)
-(the detector's verdict per pair).
+`bench/results/<run>-detect-v1.json` / `-detect-v2.json` (the detector's
+verdict per pair under each rules version).
 
 ```sh
 pnpm analyze          # rebuild every generated block in this file and docs/img/*.svg
