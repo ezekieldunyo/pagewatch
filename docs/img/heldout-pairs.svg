@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 452" width="760" height="452" role="img" aria-labelledby="title desc">
+<title id="title">Held-out pairs: what Pagewatch did with each</title>
+<desc id="desc">Stacked bars for 10 held-out pages showing, per snapshot pair, whether it was a real change or noise and whether Pagewatch alerted.</desc>
+<style>
+  .bg { fill: #ffffff; }
+  .t1 { fill: #191919; } .t2 { fill: #666666; }
+  .grid { stroke: #e6e6e6; } .axis { stroke: #bdbdbd; }
+  .ring { stroke: #ffffff; }
+  .s1 { fill: #257de0; } .s2 { fill: #f47230; } .s3 { fill: #00b894; }
+  .s4 { fill: #f2a600; } .s5 { fill: #ee7fac; } .n { fill: #c8c8c8; }
+  .tick { stroke: #191919; }
+  @media (prefers-color-scheme: dark) {
+    .bg { fill: #191919; }
+    .t1 { fill: #efefef; } .t2 { fill: #9c9c9c; }
+    .grid { stroke: #2e2e2e; } .axis { stroke: #555555; }
+    .ring { stroke: #191919; }
+    .s1 { fill: #338ced; } .s2 { fill: #e76624; } .s3 { fill: #00a888; }
+    .s4 { fill: #d28e05; } .s5 { fill: #e24d8b; } .n { fill: #4a4a4a; }
+    .tick { stroke: #efefef; }
+  }
+  text { font-family: -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+</style>
+<rect class="bg" width="760" height="452" rx="8"/>
+<text class="t1" x="24" y="32" font-size="16" font-weight="600">Held-out pairs: what Pagewatch did with each</text>
+<text class="t2" x="24" y="50" font-size="12">10 pages, 5 consecutive snapshot pairs each, labelled by a person before the detector ran.</text>
+<rect class="s1" x="24" y="64" width="12" height="12" rx="3"/>
+<text class="t1" x="41" y="74" font-size="12">Real change, alerted</text>
+<rect class="s2" x="191" y="64" width="12" height="12" rx="3"/>
+<text class="t1" x="208" y="74" font-size="12">Noise, alerted (false alert)</text>
+<rect class="s3" x="410.8" y="64" width="12" height="12" rx="3"/>
+<text class="t1" x="427.8" y="74" font-size="12">Noise, no alert</text>
+<rect class="s4" x="544.8" y="64" width="12" height="12" rx="3"/>
+<text class="t1" x="561.8" y="74" font-size="12">Unsure (not scored)</text>
+<rect class="n" x="24" y="84" width="12" height="12" rx="3"/>
+<text class="t1" x="41" y="94" font-size="12">Byte-identical</text>
+<text class="t1" x="24" y="125" font-size="12">docs.python.org/3/library/json.html</text>
+<rect class="s1" x="250" y="112" width="95.2" height="18" rx="4"><title>docs.python.org/3/library/json.html: 1 × Real change, alerted</title></rect>
+<rect class="n" x="347.2" y="112" width="386.8" height="18" rx="4"><title>docs.python.org/3/library/json.html: 4 × Byte-identical</title></rect>
+<text class="t1" x="24" y="155" font-size="12">crates.io/crates/serde</text>
+<rect class="s2" x="250" y="142" width="289.6" height="18" rx="4"><title>crates.io/crates/serde: 3 × Noise, alerted (false alert)</title></rect>
+<rect class="s3" x="541.6" y="142" width="95.2" height="18" rx="4"><title>crates.io/crates/serde: 1 × Noise, no alert</title></rect>
+<rect class="n" x="638.8" y="142" width="95.2" height="18" rx="4"><title>crates.io/crates/serde: 1 × Byte-identical</title></rect>
+<text class="t1" x="24" y="185" font-size="12">quotes.toscrape.com/js</text>
+<rect class="n" x="250" y="172" width="484" height="18" rx="4"><title>quotes.toscrape.com/js: 5 × Byte-identical</title></rect>
+<text class="t1" x="24" y="215" font-size="12">mastodon.social/@Mastodon</text>
+<rect class="s2" x="250" y="202" width="192.4" height="18" rx="4"><title>mastodon.social/@Mastodon: 2 × Noise, alerted (false alert)</title></rect>
+<rect class="n" x="444.4" y="202" width="289.6" height="18" rx="4"><title>mastodon.social/@Mastodon: 3 × Byte-identical</title></rect>
+<text class="t1" x="24" y="245" font-size="12">adafruit.com/product/5813</text>
+<rect class="n" x="250" y="232" width="484" height="18" rx="4"><title>adafruit.com/product/5813: 5 × Byte-identical</title></rect>
+<text class="t1" x="24" y="275" font-size="12">blog.rust-lang.org</text>
+<rect class="n" x="250" y="262" width="484" height="18" rx="4"><title>blog.rust-lang.org: 5 × Byte-identical</title></rect>
+<text class="t1" x="24" y="305" font-size="12">lwn.net</text>
+<rect class="s1" x="250" y="292" width="192.4" height="18" rx="4"><title>lwn.net: 2 × Real change, alerted</title></rect>
+<rect class="s2" x="444.4" y="292" width="95.2" height="18" rx="4"><title>lwn.net: 1 × Noise, alerted (false alert)</title></rect>
+<rect class="n" x="541.6" y="292" width="192.4" height="18" rx="4"><title>lwn.net: 2 × Byte-identical</title></rect>
+<text class="t1" x="24" y="335" font-size="12">blog.cloudflare.com</text>
+<rect class="n" x="250" y="322" width="484" height="18" rx="4"><title>blog.cloudflare.com: 5 × Byte-identical</title></rect>
+<text class="t1" x="24" y="365" font-size="12">simonwillison.net</text>
+<rect class="s1" x="250" y="352" width="289.6" height="18" rx="4"><title>simonwillison.net: 3 × Real change, alerted</title></rect>
+<rect class="s2" x="541.6" y="352" width="95.2" height="18" rx="4"><title>simonwillison.net: 1 × Noise, alerted (false alert)</title></rect>
+<rect class="s4" x="638.8" y="352" width="95.2" height="18" rx="4"><title>simonwillison.net: 1 × Unsure (not scored)</title></rect>
+<text class="t1" x="24" y="395" font-size="12">blog.github.com/changelog</text>
+<rect class="n" x="250" y="382" width="484" height="18" rx="4"><title>blog.github.com/changelog: 5 × Byte-identical</title></rect>
+<text class="t2" x="250" y="422" font-size="11" text-anchor="middle">0</text>
+<text class="t2" x="346.2" y="422" font-size="11" text-anchor="middle">1</text>
+<text class="t2" x="443.4" y="422" font-size="11" text-anchor="middle">2</text>
+<text class="t2" x="540.6" y="422" font-size="11" text-anchor="middle">3</text>
+<text class="t2" x="637.8" y="422" font-size="11" text-anchor="middle">4</text>
+<text class="t2" x="735" y="422" font-size="11" text-anchor="middle">5</text>
+<text class="t2" x="736" y="444" font-size="11" text-anchor="end">Pairs per page. Counts are in the per-page table in REPORT.md.</text>
+</svg>
