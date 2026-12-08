@@ -1,224 +1,170 @@
-# Pagewatch (build plan)
+# Pagewatch
 
 [![CI](https://github.com/ezekieldunyo/pagewatch/actions/workflows/ci.yml/badge.svg)](https://github.com/ezekieldunyo/pagewatch/actions/workflows/ci.yml)
 
-A 7-day plan for building Pagewatch, a self-hostable site-change monitor on
-the Context.dev API, with Claude Code.
+**A self-hosted site-change monitor built on [Context.dev](https://context.dev): it alerts you when a page changes in a way that matters, and stays quiet about the rest.**
 
-## How to use this folder
+> **[Demo GIF goes here: `docs/img/demo.gif`, the change view with the noise toggle. Record it with [docs/demo-script.md](docs/demo-script.md).]**
 
-1. Put this folder where you keep your code and open a terminal in it.
-2. Start Claude Code: `claude`
-3. Each day, type:
+## Why
 
-   > Read CLAUDE.md, PROGRESS.md and days/day-1.md, then do day 1.
+Pages change all the time, and most of those changes don't matter: a
+timestamp ticks, a download counter goes up, a sidebar rotates its tags, a
+cookie banner comes and goes. A monitor that alerts on every byte trains you
+to ignore it. Pagewatch fetches each page as clean Markdown through
+Context.dev, strips that noise, diffs what's left block by block, and only
+alerts on changes a person would want to hear about. Everything it decided to
+ignore is still one click away in the change view.
 
-   (Change the number each day.)
-
-4. At the end of each day Claude Code updates `PROGRESS.md` and commits, so
-   the next session knows where things stand.
-
-## What's here
-
-| File            | Purpose                                                                                  |
-| --------------- | ---------------------------------------------------------------------------------------- |
-| `CLAUDE.md`     | Rules Claude Code follows every session: stack, layout, security and credit-budget rules |
-| `PROGRESS.md`   | Running log, updated at the end of each day                                              |
-| `days/day-1.md` | Setup, database, Context.dev client                                                      |
-| `days/day-2.md` | Queue, scheduler, worker, SSRF-safe URL handling                                         |
-| `days/day-3.md` | Noise filtering and change detection                                                     |
-| `days/day-4.md` | Signed webhooks, Slack, email (outbox pattern)                                           |
-| `days/day-5.md` | Dashboard, auth, XSS-safe diff view                                                      |
-| `days/day-6.md` | Benchmark + `docs/REPORT.md` write-up                                                    |
-| `days/day-7.md` | Polish, CI, demo script, outreach drafts                                                 |
-
-## Before day 1
-
-- Install Node 22+, pnpm, Docker, and Claude Code.
-- Sign up at context.dev (free tier) and get an API key. Watch the credit
-  count, because the plan is built to stay within it.
-- Run `git init` in this folder.
-
-## Your parts (Claude Code won't do these)
-
-- Approve the site list and credit plan on day 6.
-- Record the demo video and post it yourself on day 7.
-- Send the founder DM and the job application yourself.
-
-This README gets replaced by the real project README on day 7.
-
-## Running the code (so far)
+## Quickstart
 
 Needs Node 22+, pnpm (`corepack enable pnpm`) and Docker.
 
-**Demo in one command** (no Context.dev key needed, no credits used):
+**Demo mode** (no Context.dev key, no credits used):
 
 ```sh
+git clone https://github.com/ezekieldunyo/pagewatch.git && cd pagewatch
 pnpm install
-pnpm demo    # creates .env, starts Docker services, migrates, seeds demo data, builds, starts
+pnpm demo
 ```
 
-Then open http://localhost:3000 and sign in with the `ADMIN_PASSWORD` that
-`pnpm demo` generated in `.env` (it also prints it). The demo watches point at
-fictional pages and are never crawled.
+`pnpm demo` creates `.env` with generated secrets, starts Postgres, Redis and
+Mailpit in Docker, migrates, seeds a week of demo history, builds and starts
+the server. Open <http://localhost:3000> and sign in with the
+`ADMIN_PASSWORD` it prints. A fresh clone gets there in about 5 minutes, most
+of it `pnpm install`. Demo watches point at fictional pages and are never
+crawled.
 
-**Step by step**, or to watch real pages with your Context.dev key:
+**Real mode** (watches real pages, about 1 credit per fetch):
 
-```sh
-cp .env.example .env          # set SECRETS_ENCRYPTION_KEY and ADMIN_PASSWORD; CONTEXTDEV_API_KEY for real pages
-node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"  # a key
-pnpm install
-docker compose up -d --wait   # Postgres 16, Redis 7, Mailpit
-pnpm db:migrate
-pnpm seed:demo                # optional: demo watches and changes, no credits used
-pnpm build && pnpm start      # dashboard + API on http://localhost:3000
+1. Put your key in `.env`: `CONTEXTDEV_API_KEY=ctxt_secret_...` (get one at
+   <https://context.dev/dashboard/api-keys>).
+2. Start the server and, in a second terminal, the worker:
+
+   ```sh
+   pnpm build && pnpm start   # dashboard + API on http://localhost:3000
+   pnpm worker                # scheduler + crawl and alert workers (uses credits)
+   ```
+
+3. Add a watch in the dashboard. The worker checks every minute for due
+   watches and stays within the free plan by default (10 requests a minute,
+   2 at once, at most 30 credits a day; see [Configuration](#configuration)).
+
+More: development mode, the API, ignore patterns, alerts and every script
+are in [docs/usage.md](docs/usage.md).
+
+## Features
+
+- **Noise-aware change detection.** Normalizes whitespace, tracking
+  parameters, relative times ("3 hours ago", "2d"), copyright years, counters,
+  cookie and newsletter banners, rotating tag lines and list order, then diffs
+  headings, paragraphs, list items and table rows. Blocks that change on
+  almost every check are suppressed automatically.
+- **Change view** with a word-level diff and a toggle to show the suppressed
+  noise.
+- **Alerts** by signed webhook, Slack or email, per watch or for all watches,
+  with retries for about a day and a delivery log with manual retry.
+- **Per-watch ignore patterns** (regexes, sandboxed against ReDoS).
+- **Credit budget**: a daily cap, rate limits matching the Context.dev free
+  plan, and today's usage in the dashboard header.
+- **Self-hosted**: Postgres, Redis, one server process and one worker
+  process. Single admin password, no external accounts.
+- **Benchmark harness** that measures fetching and change detection on real
+  pages, with blind human labels ([docs/REPORT.md](docs/REPORT.md)).
+
+## Architecture
+
+```mermaid
+flowchart LR
+  UI[Dashboard<br/>React] --> API[API<br/>Fastify]
+  API --> PG[(Postgres)]
+  S[Scheduler] -->|due watches| CQ[(Redis / BullMQ<br/>crawl queue)]
+  CQ --> W[Crawl worker]
+  W -->|scrape| CD[Context.dev API]
+  W --> D[Normalize + detect]
+  D -->|snapshot, change and pending<br/>deliveries in one transaction| PG
+  PG -->|outbox| DQ[(Redis / BullMQ<br/>delivery queue)]
+  DQ --> DW[Delivery worker]
+  DW --> OUT[Webhook / Slack / email]
 ```
 
-For development, run `pnpm dev` (API on :3000, restarts on change) and
-`pnpm dev:web` (dashboard with hot reload on http://localhost:5173, proxying
-`/api` to :3000). `pnpm worker` (a second process) runs the scheduler and the
-crawl and alert workers.
+Every Context.dev call goes through one client in
+[`src/contextdev/`](src/contextdev), so the rest of the code doesn't depend on
+the API's response shape. The outbox makes alerts at-least-once: if Redis
+loses a job, a sweeper finds the pending delivery in Postgres and queues it
+again, and each webhook carries a stable `Pagewatch-Delivery-Id` so receivers
+can deduplicate.
 
-The worker checks every minute for due watches and fetches them through
-Context.dev, so **it spends real credits** (about 1 per fetch). It stays
-within the free plan by default: 2 requests at once, 10 per minute, 1 at a
-time per site, and at most `DAILY_CREDIT_BUDGET` (default 30) credits per UTC
-day. The dashboard header and `GET /health` show today's credit use. Watches
-created by `pnpm seed:demo` are paused and flagged as demo data: the
-scheduler, the worker and "check now" all refuse them, so they never cost
-credits.
+## Security
 
-### Dashboard and API access
+Crawled pages and user-supplied URLs are untrusted, so:
 
-Sign in to the dashboard with `ADMIN_PASSWORD`. Every API route is under
-`/api` and needs a session; only `GET /health` and `POST /api/auth/login` are
-public. The session cookie is `HttpOnly` and `SameSite=Lax` (`Secure`, with a
-`__Host-` prefix, when `NODE_ENV=production`). Requests that change something
-must also send the session's CSRF token in `x-csrf-token`. Login is limited to
-5 attempts per minute per IP. In production the server refuses to start
-without `ADMIN_PASSWORD`; in development, if it's empty, a random one is
-generated and printed at startup.
+- **SSRF guard:** every watch and webhook URL is resolved and refused if it
+  points at a private, loopback or link-local address; connections are pinned
+  to the checked address and every redirect is checked again.
+- **Signed webhooks** (HMAC-SHA256 over timestamp and body, 5-minute replay
+  window), with signing secrets and Slack URLs encrypted at rest.
+- **ReDoS guard** for user-written ignore patterns (worker thread, 100 ms
+  limit).
+- **XSS-safe rendering:** page content is only ever rendered as text, behind
+  a strict Content Security Policy.
 
-```sh
-# Log in once; keep the cookie and the CSRF token.
-CSRF=$(curl -s -c cookies.txt localhost:3000/api/auth/login \
-  -H 'content-type: application/json' -d '{"password":"<ADMIN_PASSWORD>"}' | jq -r .csrfToken)
-api() { curl -s -b cookies.txt -H "x-csrf-token: $CSRF" -H 'content-type: application/json' "$@"; }
+Details and code links: [REPORT.md section 6](docs/REPORT.md#6-security-design-of-pagewatch).
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
-curl localhost:3000/health
-api localhost:3000/api/watches -d '{"url":"https://example.com","label":"Example","intervalMinutes":60}'
-# rejected by the SSRF guard (400 unsafe_url):
-api localhost:3000/api/watches -d '{"url":"http://169.254.169.254/latest/meta-data"}'
-api localhost:3000/api/watches
-api -X POST localhost:3000/api/watches/<id>/check   # queue a crawl now (about 1 credit)
-pnpm fetch-once <watchId>     # one real Context.dev call (about 1 credit)
-```
+## Benchmark highlights
 
-Pages from crawled sites are untrusted input. The dashboard renders all of
-their content as text, never as HTML (ESLint bans `dangerouslySetInnerHTML`
-in `web/`), and serves a strict Content Security Policy with no inline
-scripts or styles.
+From [docs/REPORT.md](docs/REPORT.md), measured on real public pages with
+labels given blind, before the detector ran:
 
-### Change detection
+- **Fetching:** 87 of 87 Context.dev fetches succeeded across docs,
+  client-rendered SPAs, shops and news fronts (19 pages), with each page's
+  main content present every time, at 1 credit per fetch.
+- **Noise rules v1 didn't generalize:** on 50 held-out pairs, 46.2%
+  precision (7 false alerts out of 43 noise pairs), with every real change
+  caught.
+- **Rules v2** fix the four causes (counters, compact times, rotating tag
+  lines, list order). On new snapshots of the same pages: no false alerts out
+  of 19 noise pairs and 8 of 10 real changes caught. Both misses contained
+  only counter, list-order or tag-line changes and were labelled real. A small
+  sample, and not yet tested on unseen sites.
+- **Three extraction edge cases** worth knowing for any diff-based monitor,
+  including a timeline that came back in two different formats
+  ([section 5](docs/REPORT.md#5-extraction-edge-cases-worth-sharing-with-contextdev)).
 
-Each new snapshot is compared with the previous one. Before comparing,
-Pagewatch normalizes the Markdown so noise doesn't count as a change:
-whitespace and list/emphasis style, tracking and session parameters in links
-(`utm_*`, `fbclid`, `ref`, `sessionid`, ...), "3 hours ago", copyright years
-and random IDs, plus cookie banners, newsletter prompts, ads and "Related
-articles"-style sections. Dates and times are only ignored where they are
-clearly volatile: after a label like "Last updated", "Published" or "Posted",
-on copyright lines, and in the short footer after the page's last `---`. A
-moved deadline or event date in the page body still counts as a change.
-Boilerplate patterns only drop short, standalone blocks (up to 250
-characters), so an article paragraph that happens to mention "accept all
-cookies" is kept. The boilerplate list lives in
-[`config/boilerplate.json`](config/boilerplate.json); add your own patterns
-there. After changing it, run `pnpm rehash-snapshots`.
+Every number is rebuilt from committed data with `pnpm analyze`.
 
-What's left is diffed block by block (headings, paragraphs, list items, table
-rows). A block that changes on almost every crawl (4 of the last 5) is treated
-as noise: it is stored with the change but left out of alerts.
+## Configuration
 
-```sh
-api localhost:3000/api/watches/<id>/changes      # newest first, ?limit=&cursor=
-api localhost:3000/api/changes/<changeId>        # full block + word diff
-api localhost:3000/api/watches/<id>/snapshots    # newest first, ?limit=&cursor=
-# Ignore a visitor counter on one watch:
-api -X PATCH localhost:3000/api/watches/<id> \
-  -d '{"ignorePatterns":["^visitors today: \\d+$"]}'
-```
+All settings are environment variables in `.env`; `.env.example` documents
+each one. `pnpm demo` fills in the required secrets for you.
 
-**Ignore patterns are untrusted regexes, so they're sandboxed.** A pattern like
-`(a+)+$` can backtrack for hours on the right input (ReDoS) and would freeze
-the worker for every watch. Pagewatch caps patterns at 200 characters and 20
-per watch, rejects ones that don't compile or match empty text, and runs them
-in a separate worker thread that is killed after 100 ms. When that happens the
-check still completes without the patterns, and the watch shows a warning in
-`lastError`.
+| Variable                         | Default                                                   | What it does                                                                                |
+| -------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `NODE_ENV`                       | `development`                                             | `production` turns on secure cookies and refuses unsafe dev settings                        |
+| `DATABASE_URL`                   | `postgres://pagewatch:pagewatch@localhost:5432/pagewatch` | Postgres connection (matches docker-compose)                                                |
+| `BENCH_DATABASE_URL`             | `DATABASE_URL` with database `pagewatch_bench`            | separate database for benchmark runs                                                        |
+| `REDIS_URL`                      | `redis://localhost:6379`                                  | Redis connection (matches docker-compose)                                                   |
+| `CONTEXTDEV_API_KEY`             | placeholder                                               | Context.dev secret key; needed only to watch real pages                                     |
+| `PORT`                           | `3000`                                                    | port of the API server and dashboard                                                        |
+| `ADMIN_PASSWORD`                 | empty                                                     | dashboard password, 12+ characters; required in production (a random one is printed in dev) |
+| `SECRETS_ENCRYPTION_KEY`         | **required**                                              | 32 random bytes, base64: encrypts webhook secrets and Slack URLs. Back it up                |
+| `WORKER_CONCURRENCY`             | `2`                                                       | crawl jobs one worker process runs at once                                                  |
+| `CONTEXTDEV_MAX_CONCURRENT`      | `2`                                                       | Context.dev requests in flight across all workers (free plan: 2)                            |
+| `CONTEXTDEV_REQUESTS_PER_MINUTE` | `10`                                                      | Context.dev requests per minute across all workers (free plan: 10)                          |
+| `PER_HOST_CONCURRENCY`           | `1`                                                       | crawl jobs at once against the same site                                                    |
+| `DAILY_CREDIT_BUDGET`            | `30`                                                      | credits the scheduler may spend per UTC day                                                 |
+| `PUBLIC_URL`                     | `http://localhost:3000`                                   | base URL used in alert links                                                                |
+| `DELIVERY_CONCURRENCY`           | `5`                                                       | alert deliveries one worker process sends at once                                           |
+| `DEV_ALLOW_PRIVATE_DESTINATIONS` | `false`                                                   | dev only: lets alert destinations point at localhost (turns off the SSRF guard for them)    |
+| `SMTP_URL`                       | `smtp://localhost:1025`                                   | SMTP server for email alerts (default: Mailpit, inbox at http://localhost:8025)             |
+| `EMAIL_FROM`                     | `Pagewatch <pagewatch@localhost>`                         | sender address for email alerts                                                             |
 
-### Alerts
+## License and contributing
 
-When a meaningful change is detected, every matching destination gets an
-alert: a signed **webhook**, a **Slack** incoming webhook, or an **email**.
-Destinations can cover all watches or one (`watchId`).
+MIT, see [LICENSE](LICENSE). Contributions are welcome: see
+[CONTRIBUTING.md](CONTRIBUTING.md) for setup, tests and commit style.
 
-```sh
-# Webhook: the response includes the signing secret, shown only this once.
-api localhost:3000/api/destinations \
-  -d '{"type":"webhook","config":{"url":"https://example.com/pagewatch-hook"}}'
-api localhost:3000/api/destinations \
-  -d '{"type":"slack","config":{"url":"https://hooks.slack.com/services/..."}}'
-api localhost:3000/api/destinations \
-  -d '{"type":"email","watchId":"<watchId>","config":{"to":"you@example.com"}}'
-api -X POST localhost:3000/api/destinations/<id>/test   # send a test alert now (10/min)
-api 'localhost:3000/api/deliveries?status=failed'
-api -X POST localhost:3000/api/deliveries/<id>/retry
-```
-
-**Delivery is at-least-once with idempotency keys.** The change and its
-pending deliveries are saved in one transaction (an outbox), and each delivery
-is retried for about a day. If a worker crashes after the receiver got a
-request but before Pagewatch recorded the answer, the same delivery is sent
-again. Every webhook therefore carries a `Pagewatch-Delivery-Id`, stable
-across retries, as its idempotency key: receivers deduplicate on it. Webhook
-URLs pass the same SSRF guard as watches, at creation and again on every send.
-Webhook signing secrets and Slack URLs are encrypted at rest (AES-256-GCM,
-key in `SECRETS_ENCRYPTION_KEY`). See [`docs/webhooks.md`](docs/webhooks.md)
-for the payload and how to verify signatures.
-
-Try it locally (no real mail or public URL needed):
-
-- **Email:** lands in Mailpit at http://localhost:8025 (started by
-  `docker compose up`).
-- **Webhooks:** set `DEV_ALLOW_PRIVATE_DESTINATIONS=true` in `.env` (dev
-  only), create a webhook destination for `http://localhost:4000/hook`, then
-  run `WEBHOOK_SECRET=<secret> pnpm webhook-receiver`.
-
-| Script                                 | What it does                                                                            |
-| -------------------------------------- | --------------------------------------------------------------------------------------- |
-| `pnpm dev` / `pnpm start`              | API server (watch mode / built; `start` also serves the built dashboard)                |
-| `pnpm dev:web`                         | dashboard dev server on :5173 with hot reload, proxying `/api` to :3000                 |
-| `pnpm build`                           | compile the server to `dist/` and the dashboard to `web/dist/`                          |
-| `pnpm worker`                          | scheduler + crawl worker (uses credits)                                                 |
-| `pnpm demo`                            | one-command demo: `.env`, Docker, migrate, seed, build, start (no API key)              |
-| `pnpm seed:demo`                       | replace the demo watches with a week of fixture history (no API calls)                  |
-| `pnpm bench:setup`                     | create + migrate the separate benchmark database `pagewatch_bench`                      |
-| `pnpm bench:run start <plan>`          | start a benchmark run: `day6` or `heldout2` (no API calls yet)                          |
-| `pnpm bench:run collect` / `status`    | collect the latest run's rounds (uses credits) / show progress                          |
-| `pnpm bench:label`                     | label snapshot pairs by hand, blind to the detector (q or Ctrl+C to stop)               |
-| `pnpm bench:detect [--run <id>]`       | run change detection with rules v1 and v2 on the labelled pairs (needs local snapshots) |
-| `pnpm analyze`                         | rebuild the tables and charts in `docs/REPORT.md` from committed results                |
-| `pnpm test`                            | Vitest: unit + integration + dashboard (needs docker compose; no API calls)             |
-| `pnpm lint` / `pnpm typecheck`         | ESLint + Prettier check / `tsc` for the server and the dashboard                        |
-| `pnpm db:generate` / `pnpm db:migrate` | create / apply Drizzle migrations; apply also encrypts plaintext credentials            |
-| `pnpm fetch-once <watchId>`            | fetch one watch now and save a snapshot (uses credits)                                  |
-| `pnpm record-fixture <url>`            | save a real API response as a test fixture (uses credits)                               |
-| `pnpm rehash-snapshots`                | recompute snapshot hashes after changing normalization rules (no API calls)             |
-| `pnpm webhook-receiver`                | local receiver that verifies webhook signatures (needs `WEBHOOK_SECRET`)                |
-
-`pnpm install` also sets up a git pre-commit hook (`.githooks/pre-commit`) that
-runs `pnpm lint` and `pnpm typecheck`. Run `pnpm test` before pushing.
-
-Integration tests use a separate `pagewatch_test` database, which is created
-and migrated automatically.
+This project was built in 7 days with Claude Code, following the plan in
+[`days/`](days) and the rules in [CLAUDE.md](CLAUDE.md); [PROGRESS.md](PROGRESS.md)
+is the day-by-day log.
