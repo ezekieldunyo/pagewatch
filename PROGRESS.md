@@ -16,11 +16,10 @@ Claude Code appends one section here at the end of each day (see CLAUDE.md).
 
 ## Notes for later
 
-- **Held-out set 2 (started 2026-12-07):** rules v2 are frozen. When the
-  run has finished: the user labels it blind with `pnpm bench:label`, then
-  `pnpm bench:detect` and `pnpm analyze` fill in the v2 column of REPORT.md
-  3.4, whatever it shows. Changing a rule because of these pairs would make
-  them development data too.
+- **Labelling guidance (from held-out set 2):** v2's two misses are pairs
+  with only counters + a reordered list, or only a rotated tag line, that
+  were labelled real. Write down those edge cases for the labelling question
+  and get a second labeller on a sample before the next held-out set.
 - **Test v2 on new sites (from the report):** held-out set 2 reuses the
   pages v2 was written from, so it only shows v2 holding up over time on
   them. A third held-out set of never-seen pages, frozen before any fetch and
@@ -868,3 +867,22 @@ generalize. Fixed before day 7, at the user's request.
   on what the pages do in 18 hours.
 - The detect-file rename landed in the `feat(diff)` commit instead of the
   `chore(bench)` one (it was staged early). No effect on content.
+
+## Held-out set 2 results (2026-12-08)
+
+- Collected 2026-12-07 04:52 to 22:53 UTC: 40 fetches, 0 failed, 40 credits
+  (cap 45; balance 909 to 869). Round B started 4 minutes late after the
+  collector stopped with a crashed session; the user restarted it by hand.
+- Labelled blind by the user, committed (`319068a`) before
+  `pnpm bench:detect --run 2026-12-07` ran.
+- **Rules v2:** precision 8/8, recall 8/10, 0 false alerts out of 19 noise
+  pairs. **Rules v1 on the same pairs:** precision 10/11, recall 10/10.
+- Both v2 misses (crates.io serde A→B, simonwillison.net B→C) contain only
+  counters with reordered lists, or only the rotated tag line, and were
+  labelled real. Labels kept as given; the report gives the numbers both
+  ways. Only 1 changed pair was labelled noise, so v2's precision rests on
+  very little.
+- **Mastodon C→D** (the plushie post "disappearing"): an extraction flicker,
+  not a deleted post. Round C came back as a fully rendered timeline (394
+  lines), A, B and D as one raw-HTML line per post (107 lines); the plushie
+  post is in both C and D. Recorded as REPORT.md edge case 5.3.
