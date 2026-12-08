@@ -9,12 +9,13 @@ noise on pairs of snapshots taken over 48 hours.
 
 It reports two versions of the noise rules. **Rules v1** were evaluated on a
 held-out set and did not generalize (precision 46.2%). **Rules v2** fix the
-four causes found there, and are being evaluated on a **new** held-out set
+four causes found there, and were evaluated on a **new** held-out set
 collected after they were frozen: new snapshots of the same 10 pages, so it
 tests v2 over time on those pages, not on unseen sites. The two results are
 shown side by side in [3.4](#34-rules-v1-and-v2-side-by-side).
 
-Day-6 data collected 2026-12-05 03:52 UTC to 2026-12-07 03:53 UTC. Every number in a
+Day-6 data collected 2026-12-05 03:52 UTC to 2026-12-07 03:53 UTC; held-out
+set 2 collected 2026-12-07 04:52 UTC to 22:53 UTC. Every number in a
 generated block below comes from committed files and is rebuilt by
 `pnpm analyze` (see [Reproducing](#reproducing-these-numbers)).
 
@@ -23,7 +24,7 @@ generated block below comes from committed files and is rebuilt by
 <!-- analyze:tldr -->
 
 - **Rules v1 on held-out set 1 (the first result):** on 50 consecutive snapshot pairs from 10 pages, labelled blind before the detector ran, Pagewatch alerted on 6/6 real changes (recall 100.0%) with precision 46.2%: 7 false alerts out of 43 noise pairs. The noise rules did not generalize to these pages.
-- **Rules v2 on new snapshots (held-out set 2):** pending. The same 10 pages are being collected again (4 rounds about 6 hours apart), after rules v2 were frozen, and will be labelled blind before the detector runs. This tests v2 over time on the pages it was written from, not on unseen sites.
+- **Rules v2 on new snapshots of the same pages (held-out set 2, main v2 result):** on 30 new pairs labelled blind, Pagewatch with rules v2 had precision 100.0% (8/8) and recall 80.0% (8/10), with 0 false alerts out of 19 noise pairs. Rules v1 on the same pairs: precision 90.9%, recall 100.0%, 1 false alert. These are the pages whose noise v2 was written from, so this shows v2 holding up over time on them, not on unseen sites.
 - **Rules v2 were built from held-out set 1**, which is therefore now a development set ("dev set 2"). On it, v2 has 0 false alerts instead of 7, with recall 100.0%; that shows the rules do what they were written for, not that they generalize.
 - **Fetching:** 87/87 day-6 fetches succeeded and the key phrase was found in 87 of them, across docs, SPAs, shops and news (19 pages), at 1 credit per fetch.
 
@@ -31,9 +32,13 @@ generated block below comes from committed files and is rebuilt by
 
 The short version: rules v1 caught every change a person said they'd want an
 alert for, but also alerted on 7 of the 8 held-out pairs where text changed
-without mattering. Rules v2 remove those false alerts on the same pairs, but
-those pairs were used to write v2, so that is not evidence. The evidence will
-be held-out set 2.
+without mattering. On new snapshots of the same pages (held-out set 2), rules
+v2 had no false alerts but missed 2 of 10 pairs labelled real. Both missed
+pairs contain only the kinds of change v2 was built to ignore (download
+counters with a reordered list, and a rotated tag line); the labels are kept
+as given ([3.6](#36-held-out-set-2-the-v2-result)). Held-out set 2 has only
+one changed pair labelled noise, so it says little about v2's precision and
+nothing about unseen sites.
 
 ## 2. Setup
 
@@ -142,7 +147,12 @@ keeps them visible rather than hiding them:
 plain scrapes is **40 credits**, plus 5 in reserve for retries, so the harness
 stops at a **hard cap of 45**. The balance after day 6 was 909, so this is
 about 5% of it. The same limits as day 6 apply (below). Credits actually used
-are in [3.1](#31-fetching-through-contextdev).
+are in [3.1](#31-fetching-through-contextdev): 40, with no retries.
+
+**Schedule notes (held-out set 2).** Rounds A, C and D started within 3 s of
+their due time. Round B started 4 minutes late: the collector stopped when
+the session running it crashed, and was restarted by hand. No fetch was lost
+or repeated.
 
 ### Pre-flight checks (2026-12-05, no credits used)
 
@@ -208,9 +218,10 @@ owners.
 
 <!-- analyze:credits -->
 
-| Run                | Fetches | Failed | Credits used / cap | Per fetch | Balance before | Balance after |
-| ------------------ | ------: | -----: | -----------------: | --------: | -------------: | ------------: |
-| 2026-12-05 (day 6) |      87 |      0 |           87 / 100 |         1 |            998 |           909 |
+| Run                         | Fetches | Failed | Credits used / cap | Per fetch | Balance before | Balance after |
+| --------------------------- | ------: | -----: | -----------------: | --------: | -------------: | ------------: |
+| 2026-12-05 (day 6)          |      87 |      0 |           87 / 100 |         1 |            998 |           909 |
+| 2026-12-07 (held-out set 2) |      40 |      0 |            40 / 45 |         1 |            909 |           869 |
 
 <!-- /analyze:credits -->
 
@@ -232,6 +243,7 @@ fronts and docs are large, product pages and SPAs small.
 | ------------------------------------- | ----: | -------------: | ----------: | ----: | -----: |
 | Held-out set 1 / dev set 2 (10 pages) |    50 |             35 |           6 |     8 |      1 |
 | Other day-6 pages (9)                 |    18 |             13 |           0 |     3 |      2 |
+| Held-out set 2 (10 pages)             |    30 |             18 |          10 |     1 |      1 |
 
 <!-- /analyze:labels -->
 
@@ -315,12 +327,12 @@ v1 on the same new pairs, so v1 and v2 can also be compared on identical data.
 
 |                                    | v1 result: held-out set 1, rules v1 | v2 result: held-out set 2, rules v2 | Held-out set 2, rules v1 (same pairs) |
 | ---------------------------------- | ----------------------------------: | ----------------------------------: | ------------------------------------: |
-| Pairs                              |              50 (35 byte-identical) |                             pending |                               pending |
-| Labels                             |        6 real / 43 noise / 1 unsure |                             pending |                               pending |
-| Precision                          |                        46.2% (6/13) |                             pending |                               pending |
-| Recall                             |                        100.0% (6/6) |                             pending |                               pending |
-| False alerts / noise pairs         |                        7/43 (16.3%) |                             pending |                               pending |
-| False alerts / changed noise pairs |                         7/8 (87.5%) |                             pending |                               pending |
+| Pairs                              |              50 (35 byte-identical) |              30 (18 byte-identical) |                30 (18 byte-identical) |
+| Labels                             |        6 real / 43 noise / 1 unsure |       10 real / 19 noise / 1 unsure |         10 real / 19 noise / 1 unsure |
+| Precision                          |                        46.2% (6/13) |                        100.0% (8/8) |                         90.9% (10/11) |
+| Recall                             |                        100.0% (6/6) |                        80.0% (8/10) |                        100.0% (10/10) |
+| False alerts / noise pairs         |                        7/43 (16.3%) |                         0/19 (0.0%) |                           1/19 (5.3%) |
+| False alerts / changed noise pairs |                         7/8 (87.5%) |                          0/1 (0.0%) |                          1/1 (100.0%) |
 
 <!-- /analyze:comparison -->
 
@@ -349,9 +361,68 @@ it was written from, not on unseen sites (see
 
 <!-- analyze:heldout2 -->
 
-_Pending: held-out set 2 is being collected (`pnpm bench:run status`). Its pairs are labelled blind with `pnpm bench:label` before `pnpm bench:detect` runs, and this block fills in with `pnpm analyze` after that._
+| Detector                | Scored pairs |     Precision |         Recall | False alerts (FP / noise pairs) | Missed |
+| ----------------------- | -----------: | ------------: | -------------: | ------------------------------: | -----: |
+| Normalization only (v1) |           29 | 90.9% (10/11) | 100.0% (10/10) |                     5.3% (1/19) |      0 |
+| Pagewatch (v1)          |           29 | 90.9% (10/11) | 100.0% (10/10) |                     5.3% (1/19) |      0 |
+| Normalization only (v2) |           29 |  100.0% (8/8) |   80.0% (8/10) |                     0.0% (0/19) |      2 |
+| Pagewatch (v2)          |           29 |  100.0% (8/8) |   80.0% (8/10) |                     0.0% (0/19) |      2 |
+
+**Counting only the pairs whose bytes changed:**
+
+| Detector       | Scored pairs |     Precision |         Recall | False alerts (FP / noise pairs) | Missed |
+| -------------- | -----------: | ------------: | -------------: | ------------------------------: | -----: |
+| Pagewatch (v1) |           11 | 90.9% (10/11) | 100.0% (10/10) |                    100.0% (1/1) |      0 |
+| Pagewatch (v2) |           11 |  100.0% (8/8) |   80.0% (8/10) |                      0.0% (0/1) |      2 |
+
+![Held-out set 2 pairs per page with rules v2](img/heldout2-pairs.svg)
+
+| Held-out page                       | Category               | Identical | Real, alerted | Real, missed | Noise, alerted | Noise, no alert | Unsure |
+| ----------------------------------- | ---------------------- | --------: | ------------: | -----------: | -------------: | --------------: | -----: |
+| docs.python.org/3/library/json.html | Docs                   |         3 |             0 |            0 |              0 |               0 |      0 |
+| crates.io/crates/serde              | SPAs (client-rendered) |         0 |             0 |            1 |              0 |               1 |      1 |
+| quotes.toscrape.com/js              | SPAs (client-rendered) |         3 |             0 |            0 |              0 |               0 |      0 |
+| mastodon.social/@Mastodon           | SPAs (client-rendered) |         1 |             2 |            0 |              0 |               0 |      0 |
+| adafruit.com/product/5813           | E-commerce             |         1 |             2 |            0 |              0 |               0 |      0 |
+| blog.rust-lang.org                  | News / blogs           |         3 |             0 |            0 |              0 |               0 |      0 |
+| lwn.net                             | News / blogs           |         1 |             2 |            0 |              0 |               0 |      0 |
+| blog.cloudflare.com                 | News / blogs           |         3 |             0 |            0 |              0 |               0 |      0 |
+| simonwillison.net                   | News / blogs           |         0 |             2 |            1 |              0 |               0 |      0 |
+| blog.github.com/changelog           | News / blogs           |         3 |             0 |            0 |              0 |               0 |      0 |
 
 <!-- /analyze:heldout2 -->
+
+**Reading it.** The 11 scored changed pairs come from five pages. New posts
+on LWN, simonwillison.net and Mastodon, and two changes to the Adafruit
+product page, were alerted by both versions. The differences between v1 and
+v2 are all on two pages, and each one was checked against the raw diff:
+
+- **crates.io serde A→B, labelled real, missed by v2.** The only differences
+  are the download counters (for example "496,973,728 Recent downloads"
+  becoming "498,761,341") and the keyword and category lists coming back in
+  a different order. The version heading, "serde v1.0.229", is the same in
+  all four rounds. These are exactly the changes `maskCounters` and
+  `sortListRuns` hide.
+- **simonwillison.net B→C, labelled real, missed by v2.** The only
+  difference is the rotating "On [tags]" line, which `collapseLinkList`
+  hides.
+- **crates.io serde C→D, labelled noise, and B→C, labelled unsure.** Both
+  differ only in the download counters. v1 alerted on both, v2 on neither.
+  This is v1's one false alert.
+
+The labels are kept as given: they were committed before the detector ran,
+and the protocol doesn't change labels afterwards. The labeller judged the
+serde A→B pair, which has the reordered lists on top of the counters,
+differently from the counter-only pairs on the same page. For reference, if
+the two missed pairs were counted as noise, v2 would have precision 8/8 and
+recall 8/8, and v1 precision 8/11 with recall 8/8. Either way, v2 alerted on
+no counter-, tag-line- or order-only pair, and it missed no pair with any
+other kind of change.
+
+What this set can't show: it has only one changed pair labelled noise, so
+v2's 0 false alerts rest on very little, and its pages are the ones v2 was
+written from. The Mastodon C→D pair is also unusual; see
+[edge case 5.3](#53-mastodonsocial-a-timeline-extracted-in-two-formats).
 
 ### 3.7 Pairs labelled "unsure" (not scored)
 
@@ -362,10 +433,13 @@ _Pending: held-out set 2 is being collected (`pnpm bench:run status`). Its pairs
 | hn.algolia.com/?q=crawler A→B            | other day-6        | alerted (1 block(s))  | alerted (1 block(s))  |
 | ifixit.com/products/pro-tech-toolkit B→C | other day-6        | alerted (54 block(s)) | alerted (41 block(s)) |
 | simonwillison.net D→E                    | held-out 1 / dev 2 | alerted (5 block(s))  | alerted (5 block(s))  |
+| crates.io/crates/serde B→C               | held-out 2         | alerted (2 block(s))  | no alert              |
 
 <!-- /analyze:unsure -->
 
-Both rules versions alerted on all three day-6 unsure pairs. The
+The held-out set 2 unsure pair, crates.io serde B→C, differs only in the
+download counters; v2 doesn't alert on it. Both rules versions alerted on all
+three day-6 unsure pairs. The
 simonwillison.net pair is the
 [video-title edge case](#52-simonwillisonnet-video-titles-that-come-and-go):
 the posts didn't change, but the extraction did. The iFixit pair changed in
@@ -439,8 +513,8 @@ Two things v2 does not change:
 
 ## 5. Extraction edge cases worth sharing with Context.dev
 
-Two cases where the Markdown changed between fetches although, as far as can
-be told, the page itself did not. Both are offered as feedback with the exact
+Three cases where the Markdown changed between fetches although, as far as can
+be told, the page itself did not (5.3 only partly). All are offered as feedback with the exact
 pages and times, so they can be reproduced; neither caused a failed fetch.
 Neither involved any testing of Context.dev's systems: these are ordinary
 scrapes from the benchmark above.
@@ -483,6 +557,39 @@ scrapes from the benchmark above.
   disappearing looks like a content change to any diff-based monitor. Stable
   output for embeds (always the title, or never) would remove this class of
   noise for every client.
+
+### 5.3 mastodon.social: a timeline extracted in two formats
+
+- **Page:** <https://mastodon.social/@Mastodon>, plain scrape, held-out set 2.
+- **What happened:** between rounds C (2026-12-07 16:52 UTC) and D (22:52
+  UTC) about 310 lines disappeared, including a new post about the
+  Mastodon plushies and the rendered thread around it. The snapshots show an
+  **extraction flicker, not a deleted post**:
+
+  | Round (UTC)     | Lines | Post format                                   | Plushie post |
+  | --------------- | ----: | --------------------------------------------- | ------------ |
+  | A (12-07 04:52) |   107 | one raw-HTML line per post (`Mastodon<p>…`)   | not yet      |
+  | B (12-07 10:56) |   107 | raw-HTML lines                                | not yet      |
+  | C (12-07 16:52) |   394 | rendered Markdown: author, age, links, "Hide" | present, 13m |
+  | D (12-07 22:52) |   107 | raw-HTML lines                                | present      |
+
+  Round C is the odd one out: the same posts as round D, as a fully rendered
+  timeline with a header, links, thread markers and buttons per post. In
+  round D the plushie post is still there, as the first raw-HTML line.
+  Compared with round B, round D differs only in the follower and post
+  counts, post ages, the new plushie post, and the oldest post dropping off
+  the end of the list. The post was published between rounds B and C (it
+  was 13 minutes old in C), so B→C contains both a real new post and the
+  format change.
+
+- **Effect here:** both pairs were labelled _real change_, and both rules
+  versions alerted on both. Measured against round B, the alert on C→D
+  reports a change that a watcher already got on B→C.
+- **Why it matters for monitoring:** the same timeline coming back in two
+  very different shapes makes every block look changed, which no
+  normalization rule can undo. A stable format for client-rendered timelines
+  would help every diff-based client. Whether C or D is the intended output
+  isn't known from outside.
 
 ## 6. Security design of Pagewatch
 
@@ -530,8 +637,10 @@ alert from there.
 
 ## 8. What I'd build next
 
-1. **Finish the v2 evaluation**: label held-out set 2 blind, run the
-   detector, and report the v2 column of 3.4 whatever it shows.
+1. **Write down the labelling question's edge cases** (does a counter change
+   with a reordered list count? a rotated tag line?) and have a second person
+   label a sample, so the disagreement behind v2's two misses can be told
+   apart from rule errors.
 2. **Test v2 on new sites.** Held-out set 2 reuses the pages v2 was written
    from. A third held-out set of pages Pagewatch has never seen, chosen and
    frozen before any fetch and labelled blind the same way, would show
