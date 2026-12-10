@@ -144,9 +144,11 @@ each one. `pnpm demo` fills in the required secrets for you.
 | `NODE_ENV`                       | `development`                                             | `production` turns on secure cookies and refuses unsafe dev settings                        |
 | `DATABASE_URL`                   | `postgres://pagewatch:pagewatch@localhost:5432/pagewatch` | Postgres connection (matches docker-compose)                                                |
 | `BENCH_DATABASE_URL`             | `DATABASE_URL` with database `pagewatch_bench`            | separate database for benchmark runs                                                        |
-| `REDIS_URL`                      | `redis://localhost:6379`                                  | Redis connection (matches docker-compose)                                                   |
+| `REDIS_URL`                      | `redis://:pagewatch@localhost:6379`                       | Redis connection; password matches `REDIS_PASSWORD` (docker-compose)                        |
+| `REDIS_PASSWORD`                 | `pagewatch`                                               | password docker-compose gives Redis; change it together with `REDIS_URL`                    |
 | `CONTEXTDEV_API_KEY`             | placeholder                                               | Context.dev secret key; needed only to watch real pages                                     |
 | `PORT`                           | `3000`                                                    | port of the API server and dashboard                                                        |
+| `TRUST_PROXY`                    | empty                                                     | proxy IPs/CIDRs (e.g. `loopback`); set behind nginx/Caddy so login limits are per client    |
 | `ADMIN_PASSWORD`                 | empty                                                     | dashboard password, 12+ characters; required in production (a random one is printed in dev) |
 | `SECRETS_ENCRYPTION_KEY`         | **required**                                              | 32 random bytes, base64: encrypts webhook secrets and Slack URLs. Back it up                |
 | `WORKER_CONCURRENCY`             | `2`                                                       | crawl jobs one worker process runs at once                                                  |

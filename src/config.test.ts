@@ -59,6 +59,26 @@ describe('parseConfig', () => {
     }
   });
 
+  it('trusts no proxy unless TRUST_PROXY is set', () => {
+    expect(parseConfig(valid).TRUST_PROXY).toBe(false);
+    expect(parseConfig({ ...valid, TRUST_PROXY: '' }).TRUST_PROXY).toBe(false);
+    expect(parseConfig({ ...valid, TRUST_PROXY: 'false' }).TRUST_PROXY).toBe(false);
+  });
+
+  it('parses TRUST_PROXY as a list of proxy addresses', () => {
+    expect(parseConfig({ ...valid, TRUST_PROXY: '127.0.0.1' }).TRUST_PROXY).toEqual(['127.0.0.1']);
+    expect(
+      parseConfig({ ...valid, TRUST_PROXY: '10.0.0.2, 172.16.0.0/12,loopback,::1' }).TRUST_PROXY,
+    ).toEqual(['10.0.0.2', '172.16.0.0/12', 'loopback', '::1']);
+  });
+
+  it('refuses TRUST_PROXY=true, hop counts and malformed values', () => {
+    // Fastify ignores hop counts, so accepting '1' would silently do nothing.
+    for (const bad of ['true', '1', '0', 'nginx', '10.0.0.0/99', '10.0.0.1,', 'yes']) {
+      expect(() => parseConfig({ ...valid, TRUST_PROXY: bad }), bad).toThrowError(/TRUST_PROXY/);
+    }
+  });
+
   it('refuses DEV_ALLOW_PRIVATE_DESTINATIONS in production', () => {
     expect(() =>
       parseConfig({ ...valid, NODE_ENV: 'production', DEV_ALLOW_PRIVATE_DESTINATIONS: 'true' }),

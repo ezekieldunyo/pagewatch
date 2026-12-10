@@ -52,7 +52,8 @@ const app = buildApp(
     crawlQueue,
     webRoot: fileURLToPath(new URL('../web/dist/', import.meta.url)),
   },
-  { logger: true },
+  // trustProxy decides req.ip, which the login rate limit counts against.
+  { logger: true, trustProxy: config.TRUST_PROXY },
 );
 if (admin.generated) {
   app.log.warn(

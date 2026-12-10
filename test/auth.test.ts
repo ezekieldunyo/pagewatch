@@ -1,7 +1,7 @@
-import type { RouteOptions } from 'fastify';
+import type { FastifyServerOptions, RouteOptions } from 'fastify';
 import { afterAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/api/app.js';
-import { resolveAdminPassword, SESSION_TTL_SECONDS } from '../src/api/auth.js';
+import { passwordFingerprint, resolveAdminPassword, SESSION_TTL_SECONDS } from '../src/api/auth.js';
 import { createRedis } from '../src/redis.js';
 import { CSRF_HEADER } from '../src/shared/api.js';
 import { TEST_ADMIN_PASSWORD, TEST_REDIS_URL } from './env.js';
@@ -11,9 +11,16 @@ const { db, close } = createTestDb();
 const redis = createRedis(TEST_REDIS_URL);
 const apps: ReturnType<typeof buildApp>[] = [];
 
-function makeApp(overrides: { secureCookies?: boolean; loginAttemptsPerMinute?: number } = {}) {
+function makeApp(
+  overrides: {
+    secureCookies?: boolean;
+    loginAttemptsPerMinute?: number;
+    adminPassword?: string;
+  } = {},
+  fastifyOpts: FastifyServerOptions = {},
+) {
   const deps = testAppDeps();
-  const app = buildApp({ db, redis, ...deps, auth: { ...deps.auth, ...overrides } });
+  const app = buildApp({ db, redis, ...deps, auth: { ...deps.auth, ...overrides } }, fastifyOpts);
   apps.push(app);
   return app;
 }
@@ -159,6 +166,50 @@ describe('login rate limit', () => {
     const res = await login(app);
     expect(res.statusCode).toBe(429);
     expect(res.json()).toMatchObject({ error: 'rate_limited' });
+  });
+});
+
+describe('login rate limit behind a reverse proxy', () => {
+  const PROXY = '10.0.0.2';
+  const loginVia = (app: ReturnType<typeof buildApp>, client: string, password: string) =>
+    app.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      payload: { password },
+      remoteAddress: PROXY,
+      headers: { 'x-forwarded-for': client },
+    });
+
+  it("without TRUST_PROXY, every client shares the proxy's limit (one attacker locks all out)", async () => {
+    const app = makeApp({ loginAttemptsPerMinute: 3 });
+    for (let i = 0; i < 3; i++) await loginVia(app, '203.0.113.66', 'wrong-password');
+    expect((await loginVia(app, '198.51.100.7', TEST_ADMIN_PASSWORD)).statusCode).toBe(429);
+  });
+
+  it('with TRUST_PROXY, each client gets its own limit', async () => {
+    const app = makeApp({ loginAttemptsPerMinute: 3 }, { trustProxy: [PROXY] });
+    const codes: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      codes.push((await loginVia(app, '203.0.113.66', 'wrong-password')).statusCode);
+    }
+    expect(codes).toEqual([401, 401, 401, 429]);
+    expect((await loginVia(app, '198.51.100.7', TEST_ADMIN_PASSWORD)).statusCode).toBe(200);
+  });
+
+  it('only trusts the configured proxy, so a direct client cannot pick its own IP', async () => {
+    const app = makeApp({ loginAttemptsPerMinute: 3 }, { trustProxy: [PROXY] });
+    // Same app setup as above, but the request comes straight from the attacker.
+    const direct = (fakeIp: string) =>
+      app.inject({
+        method: 'POST',
+        url: '/api/auth/login',
+        payload: { password: 'wrong-password' },
+        remoteAddress: '203.0.113.66',
+        headers: { 'x-forwarded-for': fakeIp },
+      });
+    const codes: number[] = [];
+    for (let i = 0; i < 4; i++) codes.push((await direct(`192.0.2.${i}`)).statusCode);
+    expect(codes).toEqual([401, 401, 401, 429]);
   });
 });
 

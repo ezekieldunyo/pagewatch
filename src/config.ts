@@ -1,6 +1,61 @@
 import { existsSync } from 'node:fs';
+import ipaddr from 'ipaddr.js';
 import { z } from 'zod';
 import { parseKey } from './security/secret-box.js';
+
+/** Named ranges proxy-addr (Fastify's trustProxy) understands. */
+const PROXY_RANGE_NAMES = new Set(['loopback', 'linklocal', 'uniquelocal']);
+
+/**
+ * Dotted-quad IPv4 or IPv6 only. ipaddr.js also accepts odd IPv4 spellings
+ * (`1` is 0.0.0.1), and someone typing a hop count must get an error, not a
+ * proxy at 0.0.0.1.
+ */
+function isPlainIp(address: string): boolean {
+  return ipaddr.IPv4.isValidFourPartDecimal(address) || ipaddr.IPv6.isValid(address);
+}
+
+function isProxyAddress(entry: string): boolean {
+  if (PROXY_RANGE_NAMES.has(entry)) return true;
+  const [address = '', bits, ...rest] = entry.split('/');
+  if (!isPlainIp(address) || rest.length > 0) return false;
+  if (bits === undefined) return true;
+  try {
+    ipaddr.parseCIDR(entry);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * TRUST_PROXY: which reverse proxies may set X-Forwarded-For. It decides the
+ * client IP that the login rate limit counts against. Unset means "no proxy":
+ * the socket address is the client.
+ *
+ * The value is comma-separated proxy addresses/CIDRs, or the named ranges
+ * loopback/linklocal/uniquelocal. Only a request whose socket peer is one of
+ * them may name the client in X-Forwarded-For.
+ *
+ * `true` (trust everyone) is refused: anyone who can reach the server directly
+ * could then pick their own IP and dodge the login rate limit. Hop counts are
+ * refused too: Fastify deliberately ignores them, since a hop count can't tell
+ * a proxy from a direct client.
+ */
+const TrustProxy = z.preprocess(
+  (v) => (v === '' || v === undefined || v === 'false' ? false : v),
+  z.union([
+    z.literal(false),
+    z
+      .string()
+      .transform((v) => v.split(',').map((s) => s.trim()))
+      .refine((list) => list.every(isProxyAddress), {
+        message:
+          'must be comma-separated proxy IPs/CIDRs (or loopback, linklocal, uniquelocal); ' +
+          'true and hop counts are not supported',
+      }),
+  ]),
+);
 
 const EnvSchema = z
   .object({
@@ -15,6 +70,8 @@ const EnvSchema = z
     REDIS_URL: z.url({ protocol: /^rediss?$/ }),
     CONTEXTDEV_API_KEY: z.string().min(1),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+    // Reverse proxies allowed to set X-Forwarded-For (see TrustProxy above).
+    TRUST_PROXY: TrustProxy,
     // Crawl jobs one worker process runs at once.
     WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(100).default(2),
     // Context.dev limits across ALL worker processes (free plan: 2 concurrent, 10/min).
