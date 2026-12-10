@@ -2,3 +2,10 @@ allowBuilds:
   esbuild: true
   # Optional native speedup for msgpackr (BullMQ); the pure-JS fallback is fine.
   msgpackr-extract: false
+
+overrides:
+  # drizzle-kit (dev only) pulls esbuild 0.18 through the deprecated
+  # @esbuild-kit loader: GHSA-67mh-4wv8-2f99 (esbuild's dev server answers any
+  # origin). Pagewatch never runs that server; this clears the alert by
+  # moving it to the 0.25 line drizzle-kit itself uses.
+  '@esbuild-kit/core-utils>esbuild': ^0.25.0
