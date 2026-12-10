@@ -937,3 +937,48 @@ Started early on 2026-12-05 (tasks 1 and 3), finished 2026-12-08:
 - [x] No secrets in the repo or its history
 - [x] `PROGRESS.md` status table shows all days done
 - [x] Final summary to the user, with their checklist
+
+## Security hardening (after day 7)
+
+An attacker's-eye review of the code found three issues worth fixing; each
+has its own commit and tests.
+
+### Built
+
+- **docker-compose binds every port to 127.0.0.1, and Redis needs a
+  password.** Before, Redis (no password), Postgres and Mailpit's UI listened
+  on all interfaces. Anyone who could reach Redis could write a session key
+  and become admin. `REDIS_URL` now carries the password
+  (`redis://:pagewatch@localhost:6379`) and `REDIS_PASSWORD` sets it.
+  `pnpm demo` upgrades the old default `REDIS_URL` in an existing `.env`.
+- **`TRUST_PROXY`** lists the reverse proxies that may set X-Forwarded-For.
+  Without it, behind nginx/Caddy every visitor shared the proxy's IP, and one
+  attacker could keep the admin locked out of login (5 tries/min).
+- **Sessions are bound to the admin password.** Each session stores a scrypt
+  fingerprint of the password; after `ADMIN_PASSWORD` changes, old sessions
+  are refused and deleted, so a stolen cookie stops working.
+
+### Decisions
+
+- **`TRUST_PROXY` takes addresses only**, not `true` or hop counts. `true`
+  lets any direct client pick its IP. Fastify 5.12 ignores hop counts on
+  purpose (fails closed), so accepting `1` would silently do nothing. Bare
+  numbers are also refused as addresses, because ipaddr.js reads `1` as
+  0.0.0.1.
+- **The fingerprint uses scrypt, not SHA-256**, because it sits in Redis: a
+  leaked dump shouldn't make the password cheap to guess offline.
+- **CI's Redis has no password** (GitHub service containers can't take a
+  command); CI sets `TEST_REDIS_URL` without one.
+
+### Known issues
+
+- Existing sessions end once after this change (they have no fingerprint).
+- An existing `.env` with `REDIS_URL=redis://localhost:6379` must gain the
+  password (`pnpm demo` does it; otherwise edit it by hand).
+
+### Notes for later
+
+- Plain URLs in a change summary get auto-linked by Slack and mail clients,
+  so a watched page can put links in alerts. Consider defanging them.
+- `GET /health` shows credit usage without a session.
+- Pin `axllent/mailpit` to a version instead of `latest`.

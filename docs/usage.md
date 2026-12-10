@@ -26,9 +26,12 @@ Sign in to the dashboard with `ADMIN_PASSWORD`. Every API route is under
 public. The session cookie is `HttpOnly` and `SameSite=Lax` (`Secure`, with a
 `__Host-` prefix, when `NODE_ENV=production`). Requests that change something
 must also send the session's CSRF token in `x-csrf-token`. Login is limited to
-5 attempts per minute per IP. In production the server refuses to start
+5 attempts per minute per IP. Behind a reverse proxy, set `TRUST_PROXY` to
+the proxy's address (`loopback` if it runs on the same host) so the limit
+counts each client, not the proxy. In production the server refuses to start
 without `ADMIN_PASSWORD`; in development, if it's empty, a random one is
-generated and printed at startup.
+generated and printed at startup. Changing `ADMIN_PASSWORD` and restarting
+ends every existing session.
 
 ```sh
 # Log in once; keep the cookie and the CSRF token.

@@ -16,7 +16,13 @@ import type { SecretBox } from '../security/secret-box.js';
 import type { UrlSafetyOptions } from '../security/url-safety.js';
 import { API_PREFIX } from '../shared/api.js';
 import { registerAlertRoutes } from './alerts.js';
-import { registerAuthGuard, registerAuthRoutes, SessionStore, type AuthOptions } from './auth.js';
+import {
+  passwordFingerprint,
+  registerAuthGuard,
+  registerAuthRoutes,
+  SessionStore,
+  type AuthOptions,
+} from './auth.js';
 import { registerHealthRoute } from './health.js';
 import { registerHistoryRoutes } from './history.js';
 import { ValidationError } from './validation.js';
@@ -108,7 +114,7 @@ export function buildApp(deps: AppDeps, opts: FastifyServerOptions = {}) {
   // Everything else lives under /api, behind the session guard.
   void app.register(
     async (api: FastifyInstance) => {
-      const store = new SessionStore(deps.redis);
+      const store = new SessionStore(deps.redis, passwordFingerprint(deps.auth.adminPassword));
       registerAuthGuard(api, store, deps.auth);
       registerAuthRoutes(api, store, deps.auth);
       registerWatchRoutes(api, {

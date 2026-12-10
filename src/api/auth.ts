@@ -6,6 +6,9 @@
  * - Sessions live in Redis under the SHA-256 of a random 256-bit token; only
  *   the browser has the token, in an HttpOnly, SameSite=Lax cookie (Secure and
  *   `__Host-` prefixed in production). Logout deletes the Redis key.
+ * - Each session records a fingerprint of the admin password it was created
+ *   under. Changing ADMIN_PASSWORD and restarting ends every existing session,
+ *   so a stolen cookie stops working once the password is rotated.
  * - CSRF: every state-changing request must echo the session's CSRF token in
  *   the `x-csrf-token` header. A cross-site page can't read the token, and
  *   can't set a custom header without a CORS preflight we never allow.
@@ -14,7 +17,7 @@
  * context, so it covers every route registered there (however the URL is
  * spelled), unless the route opts out with `config: { public: true }`.
  */
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import type { Config } from '../config.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Redis } from 'ioredis';
@@ -32,7 +35,12 @@ export type AuthOptions = {
   loginAttemptsPerMinute?: number;
 };
 
-export type SessionData = { csrfToken: string; createdAt: string };
+export type SessionData = {
+  csrfToken: string;
+  createdAt: string;
+  /** passwordFingerprint() of the admin password at login. */
+  pw: string;
+};
 
 declare module 'fastify' {
   interface FastifyContextConfig {
@@ -74,9 +82,24 @@ export function safeEqual(a: string, b: string): boolean {
   return timingSafeEqual(sha256(a), sha256(b));
 }
 
+/**
+ * A short, slow-to-brute-force fingerprint of the admin password, stored in
+ * each session. scrypt (not a plain hash) because it sits in Redis: a leaked
+ * Redis dump must not make the password cheap to guess offline. Computed once
+ * per process.
+ */
+export function passwordFingerprint(password: string): string {
+  return scryptSync(password, 'pagewatch:session-binding:v1', 16).toString('hex');
+}
+
 export class SessionStore {
+  /**
+   * @param passwordBinding passwordFingerprint() of the current admin
+   *   password. Sessions created under another password are treated as absent.
+   */
   constructor(
     private readonly redis: Redis,
+    private readonly passwordBinding: string,
     private readonly prefix = 'pagewatch:session:',
   ) {}
 
@@ -90,6 +113,7 @@ export class SessionStore {
     const session: SessionData = {
       csrfToken: randomBytes(32).toString('base64url'),
       createdAt: new Date().toISOString(),
+      pw: this.passwordBinding,
     };
     await this.redis.set(this.key(token), JSON.stringify(session), 'EX', SESSION_TTL_SECONDS);
     return { token, session };
@@ -98,7 +122,14 @@ export class SessionStore {
   async get(token: string): Promise<SessionData | null> {
     if (token.length > 100) return null;
     const raw = await this.redis.get(this.key(token));
-    return raw ? (JSON.parse(raw) as SessionData) : null;
+    if (!raw) return null;
+    const session = JSON.parse(raw) as Partial<SessionData>;
+    // Created under an older password (or before sessions recorded one): end it.
+    if (session.pw !== this.passwordBinding || typeof session.csrfToken !== 'string') {
+      await this.redis.del(this.key(token));
+      return null;
+    }
+    return session as SessionData;
   }
 
   async destroy(token: string): Promise<void> {

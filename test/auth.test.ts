@@ -1,6 +1,7 @@
 import type { FastifyServerOptions, RouteOptions } from 'fastify';
 import { afterAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/api/app.js';
+import { createHash } from 'node:crypto';
 import { passwordFingerprint, resolveAdminPassword, SESSION_TTL_SECONDS } from '../src/api/auth.js';
 import { createRedis } from '../src/redis.js';
 import { CSRF_HEADER } from '../src/shared/api.js';
@@ -153,6 +154,55 @@ describe('login and session cookie', () => {
     expect(await redis.exists(`pagewatch:session:${token}`)).toBe(0);
     const keys = await redis.keys('pagewatch:session:*');
     expect(keys.some((k) => k.includes(token))).toBe(false);
+  });
+});
+
+describe('changing ADMIN_PASSWORD', () => {
+  const NEW_PASSWORD = 'a-brand-new-password-456';
+  const sessionKey = (token: string) =>
+    `pagewatch:session:${createHash('sha256').update(token).digest('hex')}`;
+
+  it('ends sessions created under the old password', async () => {
+    const token = (await login(makeApp())).cookies[0]!.value;
+    const cookie = `pw_session=${token}`;
+    // Same password after a restart: the session still works.
+    expect(
+      (await makeApp().inject({ method: 'GET', url: '/api/watches', headers: { cookie } }))
+        .statusCode,
+    ).toBe(200);
+    // New password: the old cookie is refused and its Redis key is gone.
+    const rotated = makeApp({ adminPassword: NEW_PASSWORD });
+    expect(
+      (await rotated.inject({ method: 'GET', url: '/api/watches', headers: { cookie } }))
+        .statusCode,
+    ).toBe(401);
+    expect(await redis.exists(sessionKey(token))).toBe(0);
+    // And logging in with the new password works.
+    expect((await login(rotated, NEW_PASSWORD)).statusCode).toBe(200);
+  });
+
+  it('refuses sessions stored before they recorded a password', async () => {
+    const token = 'legacy-session-token';
+    await redis.set(
+      sessionKey(token),
+      JSON.stringify({ csrfToken: 'x', createdAt: new Date().toISOString() }),
+      'EX',
+      60,
+    );
+    const res = await makeApp().inject({
+      method: 'GET',
+      url: '/api/watches',
+      headers: { cookie: `pw_session=${token}` },
+    });
+    expect(res.statusCode).toBe(401);
+  });
+
+  it('stores a fingerprint, not the password, in Redis', async () => {
+    const token = (await login(makeApp())).cookies[0]!.value;
+    const raw = (await redis.get(sessionKey(token)))!;
+    expect(raw).not.toContain(TEST_ADMIN_PASSWORD);
+    expect(JSON.parse(raw).pw).toBe(passwordFingerprint(TEST_ADMIN_PASSWORD));
+    expect(passwordFingerprint(TEST_ADMIN_PASSWORD)).not.toBe(passwordFingerprint(NEW_PASSWORD));
   });
 });
 
