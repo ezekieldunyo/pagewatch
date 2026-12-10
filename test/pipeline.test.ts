@@ -82,7 +82,8 @@ describe('crawl pipeline', () => {
     expect(watch).toMatchObject({ lastStatus: 'ok', lastError: null });
     expect((await credits.status()).used).toBe(1);
 
-    const health = await app.inject({ method: 'GET', url: '/health' });
+    // Credits on /health are shown to a logged-in admin only.
+    const health = await authed(app)({ method: 'GET', url: '/health' });
     expect(health.json().credits).toMatchObject({ used: 1, remaining: 49 });
     await app.close();
 
