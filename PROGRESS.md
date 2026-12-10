@@ -976,9 +976,14 @@ has its own commit and tests.
 - An existing `.env` with `REDIS_URL=redis://localhost:6379` must gain the
   password (`pnpm demo` does it; otherwise edit it by hand).
 
-### Notes for later
+### Follow-ups (done)
 
-- Plain URLs in a change summary get auto-linked by Slack and mail clients,
-  so a watched page can put links in alerts. Consider defanging them.
-- `GET /health` shows credit usage without a session.
-- Pin `axllent/mailpit` to a version instead of `latest`.
+- URLs in Slack and email summaries are defanged (`hxxps://evil[.]example`);
+  webhooks keep raw text.
+- `GET /health` includes credits only for a logged-in admin.
+- Pages over 2 MiB of Markdown fail the check (not retried, credits still
+  counted) instead of being stored.
+- Mailpit is pinned to v1.34.1 by digest; `test/compose.test.ts` guards image
+  pins, localhost-only ports and the Redis password.
+- esbuild from drizzle-kit is overridden to 0.25 (Dependabot alert).
+- `SECURITY.md` has a Self-audit section listing the findings and fix commits.
