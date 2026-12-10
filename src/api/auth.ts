@@ -137,6 +137,18 @@ export class SessionStore {
   }
 }
 
+/**
+ * Whether this request carries a valid session cookie. For public routes that
+ * show more to a logged-in admin (GET /health); never a substitute for the guard.
+ */
+export function sessionChecker(store: SessionStore, opts: Pick<AuthOptions, 'secureCookies'>) {
+  const cookieName = sessionCookieName(opts.secureCookies);
+  return async (req: FastifyRequest): Promise<boolean> => {
+    const token = req.cookies[cookieName];
+    return token ? (await store.get(token)) !== null : false;
+  };
+}
+
 const unauthorized = (reply: FastifyReply) =>
   reply.code(401).send({ error: 'unauthorized', message: 'Log in to use the API' });
 

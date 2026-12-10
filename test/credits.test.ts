@@ -5,7 +5,7 @@ import { watches } from '../src/db/schema.js';
 import { createBullConnection, createCrawlQueue } from '../src/queue.js';
 import { schedulerTick } from '../src/scheduler.js';
 import { TEST_REDIS_URL } from './env.js';
-import { createTestDb, testAppDeps } from './helpers.js';
+import { authed, createTestDb, testAppDeps } from './helpers.js';
 
 const PREFIX = 'pagewatch-test';
 const KEY_PREFIX = 'pagewatch-test:credits:';
@@ -101,12 +101,34 @@ describe('budget guard in the scheduler', () => {
 });
 
 describe('GET /health with a credit ledger', () => {
-  it("reports today's credit use and remaining budget", async () => {
+  it('leaves credits out for callers without a session', async () => {
     const credits = ledger(50, () => new Date());
     await credits.record(3);
     const app = buildApp({ db, ...testAppDeps(), redis: connection, credits });
     try {
-      const res = await app.inject({ method: 'GET', url: '/health' });
+      for (const cookie of [undefined, 'pw_session=forged-token']) {
+        const res = await app.inject({
+          method: 'GET',
+          url: '/health',
+          headers: cookie ? { cookie } : {},
+        });
+        expect(res.statusCode).toBe(200);
+        expect(res.json()).toEqual({
+          status: 'ok',
+          checks: { database: 'ok', redis: 'ok' },
+        });
+      }
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("reports today's credit use and remaining budget to a logged-in admin", async () => {
+    const credits = ledger(50, () => new Date());
+    await credits.record(3);
+    const app = buildApp({ db, ...testAppDeps(), redis: connection, credits });
+    try {
+      const res = await authed(app)({ method: 'GET', url: '/health' });
       expect(res.statusCode).toBe(200);
       expect(res.json().credits).toEqual({
         date: new Date().toISOString().slice(0, 10),

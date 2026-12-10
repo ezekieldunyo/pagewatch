@@ -20,6 +20,7 @@ import {
   passwordFingerprint,
   registerAuthGuard,
   registerAuthRoutes,
+  sessionChecker,
   SessionStore,
   type AuthOptions,
 } from './auth.js';
@@ -108,13 +109,15 @@ export function buildApp(deps: AppDeps, opts: FastifyServerOptions = {}) {
     skipOnError: false,
   });
 
+  const store = new SessionStore(deps.redis, passwordFingerprint(deps.auth.adminPassword));
+
   // Public: load balancers and docker healthchecks call it without a session.
-  registerHealthRoute(app, deps.db, deps.redis, deps.credits);
+  // Credit numbers are shown only to a logged-in admin.
+  registerHealthRoute(app, deps.db, deps.redis, deps.credits, sessionChecker(store, deps.auth));
 
   // Everything else lives under /api, behind the session guard.
   void app.register(
     async (api: FastifyInstance) => {
-      const store = new SessionStore(deps.redis, passwordFingerprint(deps.auth.adminPassword));
       registerAuthGuard(api, store, deps.auth);
       registerAuthRoutes(api, store, deps.auth);
       registerWatchRoutes(api, {
