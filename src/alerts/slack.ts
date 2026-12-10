@@ -4,6 +4,7 @@
  */
 import type { Destination } from '../db/schema.js';
 import type { UrlSafetyOptions } from '../security/url-safety.js';
+import { defangUrls } from './defang.js';
 import { parseStored, SLACK_HOST } from './destinations.js';
 import type { AlertMessage, Channel, SendResult } from './message.js';
 import { postJson, WEBHOOK_TIMEOUT_MS } from './webhook.js';
@@ -40,9 +41,11 @@ export function slackPayload(message: AlertMessage) {
   }
   const { watch, change } = message;
   const name = watch.label ?? new URL(watch.url).hostname;
+  // Page text: escaped so it can't add mrkdwn, defanged so Slack doesn't auto-link it.
+  const summary = defangUrls(change.summary);
   return {
     // Fallback for notifications and clients without Block Kit. Also parsed as mrkdwn.
-    text: escapeMrkdwn(`${name} changed: ${change.summary}`),
+    text: escapeMrkdwn(`${name} changed: ${summary}`),
     blocks: [
       {
         type: 'section',
@@ -50,7 +53,7 @@ export function slackPayload(message: AlertMessage) {
       },
       {
         type: 'section',
-        text: { type: 'mrkdwn', text: escapeMrkdwn(change.summary) },
+        text: { type: 'mrkdwn', text: escapeMrkdwn(summary) },
       },
       {
         type: 'actions',

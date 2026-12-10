@@ -4,6 +4,7 @@
  */
 import nodemailer, { type Transporter } from 'nodemailer';
 import type { Destination } from '../db/schema.js';
+import { defangUrls } from './defang.js';
 import { parseStored } from './destinations.js';
 import { truncateError, type AlertMessage, type Channel, type SendResult } from './message.js';
 
@@ -44,10 +45,12 @@ export function emailContent(message: AlertMessage): {
   const { watch, change } = message;
   const name = oneLine(watch.label ?? new URL(watch.url).hostname);
   const subject = oneLine(`[Pagewatch] ${name} changed`).slice(0, 200);
+  // Page text: mail clients auto-link URLs in both parts, so break them up.
+  const summary = defangUrls(change.summary);
   const text = [
     `${name} changed.`,
     '',
-    change.summary,
+    summary,
     '',
     `Page: ${watch.url}`,
     `Diff: ${change.diffUrl}`,
@@ -57,7 +60,7 @@ export function emailContent(message: AlertMessage): {
   ].join('\n');
   const html = [
     `<p><strong><a href="${escapeHtml(watch.url)}">${escapeHtml(name)}</a></strong> changed.</p>`,
-    `<p>${escapeHtml(change.summary)}</p>`,
+    `<p>${escapeHtml(summary)}</p>`,
     `<p><a href="${escapeHtml(change.diffUrl)}">View the diff</a></p>`,
     `<p style="color:#666;font-size:12px">Detected ${escapeHtml(change.detectedAt)} · delivery ${escapeHtml(message.id)}</p>`,
   ].join('\n');

@@ -41,6 +41,19 @@ describe('Slack', () => {
     expect(json).toContain('<https://example.com/pricing|Acme ¦ Pricing>');
   });
 
+  it('breaks up URLs in the page-derived summary so Slack does not link them', () => {
+    const phishing = {
+      ...message,
+      change: { ...message.change!, summary: 'Plans moved: review at https://evil.example/login' },
+    } as AlertMessage;
+    const json = JSON.stringify(slackPayload(phishing));
+    expect(json).not.toContain('https://evil.example');
+    expect(json).toContain('hxxps://evil[.]example/login');
+    // Our own links stay real: the watched URL and the diff button.
+    expect(json).toContain('<https://example.com/pricing|');
+    expect(json).toContain('"url":"http://localhost:3000/changes/c1"');
+  });
+
   it('sends a Block Kit message with the summary and a diff button', async () => {
     const post = vi.fn(async () => ({ ok: true as const, status: 200 }));
     const result = await new SlackChannel({ post }).send(
@@ -99,6 +112,19 @@ describe('email', () => {
     expect(subject).not.toMatch(/[\r\n]/);
     expect(html).not.toContain('<script>');
     expect(html).toContain('&lt;script&gt;');
+  });
+
+  it('breaks up URLs in the summary in both the text and HTML parts', () => {
+    const phishing = {
+      ...message,
+      change: { ...message.change!, summary: 'Log in at www.evil.com to keep your plan' },
+    } as AlertMessage;
+    const { text, html } = emailContent(phishing);
+    for (const part of [text, html]) {
+      expect(part).not.toContain('www.evil.com');
+      expect(part).toContain('www[.]evil[.]com');
+      expect(part).toContain('http://localhost:3000/changes/c1');
+    }
   });
 
   it('retries temporary SMTP failures, gives 5xx replies one more try', () => {
