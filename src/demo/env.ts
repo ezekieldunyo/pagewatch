@@ -29,12 +29,19 @@ function setValue(text: string, key: string, value: string): string {
 export type PreparedEnv = {
   text: string;
   /** Variables this run filled in. */
-  filled: Array<'SECRETS_ENCRYPTION_KEY' | 'ADMIN_PASSWORD'>;
+  filled: Array<'SECRETS_ENCRYPTION_KEY' | 'ADMIN_PASSWORD' | 'REDIS_URL'>;
 };
+
+/** REDIS_URL from before docker-compose's Redis required a password. */
+export const OLD_DEFAULT_REDIS_URL = 'redis://localhost:6379';
+/** The current default: docker-compose's Redis with its default password. */
+export const DEFAULT_REDIS_URL = 'redis://:pagewatch@localhost:6379';
 
 /**
  * Fill SECRETS_ENCRYPTION_KEY and ADMIN_PASSWORD when they are empty or
- * missing. Everything else is left exactly as it is.
+ * missing, and upgrade the old password-less default REDIS_URL (an older .env
+ * would otherwise get NOAUTH from docker-compose's Redis). Everything else is
+ * left exactly as it is.
  */
 export function prepareDemoEnv(text: string, gen: Generators = defaultGenerators): PreparedEnv {
   let out = text;
@@ -46,6 +53,14 @@ export function prepareDemoEnv(text: string, gen: Generators = defaultGenerators
   if (!envValue(out, 'ADMIN_PASSWORD')) {
     out = setValue(out, 'ADMIN_PASSWORD', gen.adminPassword());
     filled.push('ADMIN_PASSWORD');
+  }
+  const redisPassword = envValue(out, 'REDIS_PASSWORD');
+  if (
+    envValue(out, 'REDIS_URL') === OLD_DEFAULT_REDIS_URL &&
+    (!redisPassword || redisPassword === 'pagewatch')
+  ) {
+    out = setValue(out, 'REDIS_URL', DEFAULT_REDIS_URL);
+    filled.push('REDIS_URL');
   }
   return { text: out, filled };
 }

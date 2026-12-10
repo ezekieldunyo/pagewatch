@@ -38,6 +38,11 @@ jobs:
           --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 3s --health-retries 10
 
+    # Service containers can't take a command, so CI's Redis has no password
+    # (docker-compose's does). It's reachable only inside the runner.
+    env:
+      TEST_REDIS_URL: redis://localhost:6379/1
+
     steps:
       - uses: actions/checkout@v7
 

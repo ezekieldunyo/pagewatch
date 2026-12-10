@@ -1,3 +1,7 @@
+# Every port is bound to 127.0.0.1. These services use development passwords
+# (or none, for Mailpit), so they must never be reachable from the network. On
+# Linux, Docker's published ports bypass ufw/firewalld: a plain '6379:6379'
+# would put Redis on the internet on a VPS.
 services:
   postgres:
     image: postgres:16-alpine
@@ -6,7 +10,7 @@ services:
       POSTGRES_PASSWORD: pagewatch
       POSTGRES_DB: pagewatch
     ports:
-      - '${POSTGRES_PORT:-5432}:5432'
+      - '127.0.0.1:${POSTGRES_PORT:-5432}:5432'
     volumes:
       - pg-data:/var/lib/postgresql/data
     healthcheck:
@@ -17,8 +21,15 @@ services:
 
   redis:
     image: redis:7-alpine
+    # Sessions, rate limits and job queues live here: anyone who can write to
+    # Redis can forge an admin session. Require a password (REDIS_URL must use
+    # the same one) as a second layer behind the localhost-only port.
+    command: ['redis-server', '--requirepass', '${REDIS_PASSWORD:-pagewatch}']
+    environment:
+      # Lets the healthcheck's redis-cli authenticate.
+      REDISCLI_AUTH: '${REDIS_PASSWORD:-pagewatch}'
     ports:
-      - '${REDIS_PORT:-6379}:6379'
+      - '127.0.0.1:${REDIS_PORT:-6379}:6379'
     volumes:
       - redis-data:/data
     healthcheck:
@@ -28,12 +39,12 @@ services:
       retries: 10
 
   # Development mail catcher: email alerts land here instead of real inboxes.
-  # SMTP on :1025, web UI on http://localhost:8025.
+  # SMTP on :1025, web UI on http://localhost:8025 (no login, so localhost only).
   mailpit:
     image: axllent/mailpit:latest
     ports:
-      - '${MAILPIT_SMTP_PORT:-1025}:1025'
-      - '${MAILPIT_UI_PORT:-8025}:8025'
+      - '127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025'
+      - '127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025'
     healthcheck:
       test: ['CMD', '/mailpit', 'readyz']
       interval: 5s
