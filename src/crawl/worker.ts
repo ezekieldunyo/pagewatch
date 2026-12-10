@@ -13,6 +13,7 @@ import {
   crawlWatch,
   DemoWatchNotCrawlable,
   recordCrawlFailure,
+  SnapshotTooLarge,
   WatchNotFound,
 } from './snapshot.js';
 
@@ -117,7 +118,11 @@ export function createCrawlProcessor(deps: CrawlWorkerDeps) {
         throw Worker.RateLimitError();
       }
 
-      const unrecoverable = err instanceof AuthError;
+      if (err instanceof SnapshotTooLarge) {
+        // The fetch happened, so its credits are spent even though nothing is stored.
+        await deps.credits?.record(err.creditsUsed ?? 1);
+      }
+      const unrecoverable = err instanceof AuthError || err instanceof SnapshotTooLarge;
       const lastAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
       if (unrecoverable || lastAttempt) {
         await recordCrawlFailure(deps.db, watchId, err);

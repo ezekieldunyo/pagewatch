@@ -23,6 +23,41 @@ export class DemoWatchNotCrawlable extends Error {
   }
 }
 
+/**
+ * Largest page we store, as Markdown (UTF-8 bytes). Real pages are far
+ * smaller (tens of KB); this stops one huge or hostile page from filling
+ * Postgres and making the snapshots API return many megabytes per request.
+ * The full provider response (which embeds the Markdown) may be twice this.
+ */
+export const MAX_SNAPSHOT_BYTES = 2 * 1024 * 1024;
+
+/**
+ * The fetched page is over MAX_SNAPSHOT_BYTES. Not retried: the page won't
+ * shrink in a minute, and every retry costs credits. Truncating instead would
+ * hide changes past the cut and invent changes where the cut moves.
+ */
+export class SnapshotTooLarge extends Error {
+  constructor(
+    readonly bytes: number,
+    readonly limit: number,
+    /** Credits the fetch cost, as reported by the API: they're spent anyway. */
+    readonly creditsUsed: number | null,
+  ) {
+    super(
+      `Page is ${(bytes / 1024 / 1024).toFixed(1)} MiB, over the ${limit / 1024 / 1024} MiB snapshot limit; not stored`,
+    );
+    this.name = 'SnapshotTooLarge';
+  }
+}
+
+/** Throws SnapshotTooLarge if a fetched page is too big to store. */
+export function assertSnapshotSize(result: FetchResult, limit = MAX_SNAPSHOT_BYTES): void {
+  const markdownBytes = Buffer.byteLength(result.markdown, 'utf8');
+  if (markdownBytes > limit) throw new SnapshotTooLarge(markdownBytes, limit, result.creditsUsed);
+  const rawBytes = Buffer.byteLength(JSON.stringify(result.raw ?? null), 'utf8');
+  if (rawBytes > 2 * limit) throw new SnapshotTooLarge(rawBytes, 2 * limit, result.creditsUsed);
+}
+
 /** sha256 hex of already-normalized text. */
 export function contentHash(normalizedText: string): string {
   return createHash('sha256').update(normalizedText, 'utf8').digest('hex');
@@ -61,6 +96,7 @@ export async function crawlWatch(
   if (watch.isDemo) throw new DemoWatchNotCrawlable(watchId);
 
   const result = await fetcher.fetchPage(watch.url);
+  assertSnapshotSize(result);
   return storeFetchResult(db, watch, result, runner);
 }
 

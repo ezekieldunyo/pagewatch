@@ -4,7 +4,9 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PageFetcher } from '../src/contextdev/client.js';
 import { AuthError, FetchFailed, RateLimited } from '../src/contextdev/errors.js';
 import { FakeFetcher } from '../src/contextdev/fake.js';
+import { assertSnapshotSize, MAX_SNAPSHOT_BYTES } from '../src/crawl/snapshot.js';
 import { createCrawlProcessor, createCrawlWorker } from '../src/crawl/worker.js';
+import type { CreditLedger } from '../src/credits.js';
 import { snapshots, watches } from '../src/db/schema.js';
 import {
   createBullConnection,
@@ -70,6 +72,27 @@ describe('enqueueCrawls', () => {
     // A later slot is a new job.
     expect(await enqueueCrawls(queue, [w.id], new Date('2026-12-04T10:15:00Z'))).toBe(1);
     expect(await queue.getJobCounts('waiting')).toEqual({ waiting: 2 });
+  });
+});
+
+describe('assertSnapshotSize', () => {
+  const result = (markdown: string, raw: unknown = {}) => ({
+    markdown,
+    raw,
+    latencyMs: 1,
+    creditsUsed: null,
+  });
+
+  it('allows a page up to the limit, counted in UTF-8 bytes', () => {
+    expect(() => assertSnapshotSize(result('a'.repeat(10)), 10)).not.toThrow();
+    // 4 characters, but 12 bytes.
+    expect(() => assertSnapshotSize(result('€€€€'), 10)).toThrow(/SnapshotTooLarge|snapshot limit/);
+  });
+
+  it('also limits the stored provider response', () => {
+    expect(() => assertSnapshotSize(result('ok', { blob: 'x'.repeat(30) }), 10)).toThrow(
+      /snapshot limit/,
+    );
   });
 });
 
@@ -151,6 +174,28 @@ describe('crawl processor', () => {
     });
     await expect(process(fakeJob(w.id))).rejects.toMatchObject({ name: 'UnrecoverableError' });
     expect(await watchRow(w.id)).toMatchObject({ lastStatus: 'error', lastError: /AuthError/ });
+  });
+
+  it('refuses a page over the snapshot size limit: no snapshot, no retry, credits counted', async () => {
+    const w = await insertWatch();
+    const huge = 'a'.repeat(MAX_SNAPSHOT_BYTES + 1);
+    const record = vi.fn(async () => {});
+    const process = createCrawlProcessor({
+      db,
+      fetcher: {
+        fetchPage: async () => ({ markdown: huge, raw: {}, latencyMs: 5, creditsUsed: 1 }),
+      },
+      queue: fakeQueue() as unknown as Queue<CrawlJobData>,
+      credits: { record } as unknown as CreditLedger,
+      log: quiet,
+    });
+    await expect(process(fakeJob(w.id))).rejects.toMatchObject({ name: 'UnrecoverableError' });
+    expect(await watchRow(w.id)).toMatchObject({
+      lastStatus: 'error',
+      lastError: expect.stringMatching(/SnapshotTooLarge: .*over the 2 MiB snapshot limit/),
+    });
+    expect(await db.select().from(snapshots).where(eq(snapshots.watchId, w.id))).toEqual([]);
+    expect(record).toHaveBeenCalledWith(1);
   });
 
   it('marks the watch only after the final attempt', async () => {
