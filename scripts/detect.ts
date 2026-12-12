@@ -6,7 +6,7 @@
  *   pnpm bench:detect               the latest run
  *   pnpm bench:detect --run <id>    a given run (e.g. 2026-12-05)
  *
- * Replays the snapshots once per version of the noise rules (v1, v2) and
+ * Replays the snapshots once per version of the noise rules (v1, v2, v3) and
  * writes bench/results/<run>-detect-<rules>.json for each, then prints
  * precision/recall for normalization alone and for Pagewatch (normalization +
  * churn suppression), with the "unsure" pairs listed separately.

@@ -485,6 +485,57 @@ do, nothing more. v3 has not been run on the benchmark pages.
 
 <!-- /analyze:corpus -->
 
+### 3.9 Rules v3 on both held-out sets (replayed 2026-12-12)
+
+Rules v3 (countdowns, participant and listing counts, and a guard that stops
+churn suppression from hiding changed dates or added and removed items) were
+written on 2026-12-12, after both held-out sets were collected and labelled.
+They were not tuned on these pages. On 2026-12-12 the stored snapshots of both
+sets were replayed through v1, v2 and v3 offline: no Context.dev calls, no
+new fetches, and no labels changed.
+
+**Frozen vs new.** The v1 and v2 rows below are the frozen verdicts from
+`pnpm bench:detect` (2026-12-05 run detected 2026-12-07, 2026-12-07 run
+detected 2026-12-08), unchanged. Before any v3 number was used, v1 and v2
+were replayed in the same way and matched the frozen verdicts on all 98 pairs
+(68 + 30). The v3 rows are new: `bench/results/*-detect-v3.json`. Set 1 is
+the development set for v2 and therefore for v3 (see 3.5), so only set 2
+says anything about v2 or v3 on pages they weren't built from.
+
+<!-- analyze:rules-v3 -->
+
+| Held-out set       | Rules | Numbers | Scored pairs |     Precision |         Recall | Noise pairs falsely alerted |
+| ------------------ | ----- | ------- | -----------: | ------------: | -------------: | --------------------------: |
+| Set 1 (2026-12-05) | v1    | frozen  |           49 |  46.2% (6/13) |   100.0% (6/6) |                        7/43 |
+| Set 1 (2026-12-05) | v2    | frozen  |           49 |  100.0% (6/6) |   100.0% (6/6) |                        0/43 |
+| Set 1 (2026-12-05) | v3    | new     |           49 |  100.0% (6/6) |   100.0% (6/6) |                        0/43 |
+| Set 2 (2026-12-07) | v1    | frozen  |           29 | 90.9% (10/11) | 100.0% (10/10) |                        1/19 |
+| Set 2 (2026-12-07) | v2    | frozen  |           29 |  100.0% (8/8) |   80.0% (8/10) |                        0/19 |
+| Set 2 (2026-12-07) | v3    | new     |           29 |  100.0% (8/8) |   80.0% (8/10) |                        0/19 |
+
+<!-- /analyze:rules-v3 -->
+
+- **Same verdict as v2 on every pair of both sets.** v3 alerts on the same
+  pairs as v2, so precision, recall and false alerts are identical on every
+  page. The two set-2 misses are the same two pairs as v2's (crates.io
+  serde A→B, simonwillison.net B→C): normalization leaves no changed block in
+  either, so the churn guard has nothing to keep.
+- **The new masks never fired.** On no pair did v3 change the normalized text
+  or the changed-block count: none of these pages has a countdown, a
+  participant count or a "Showing N" line. This replay shows that v3 doesn't
+  break anything on these pages. It doesn't test the countdown rules on real
+  pages; that needs pages that have countdowns.
+- **One pair has a different diff: simonwillison.net E→F (set 1, labelled
+  real).** Both versions alert. v2 suppressed 4 of its 19 changed blocks; v3
+  alerts on all 19. The 4 are removed `Play: <video title>` lines, the
+  extraction noise from 5.2. Earlier rounds made their positions "noisy", and
+  v2 hid them. v3 doesn't hide removed blocks, so the alert for this
+  real change now also lists 4 lines that weren't real changes. Alert verdicts
+  and scores don't change, but the alert gets noisier. On a page where only
+  those lines vanish, v3 would alert where v2 may not; none of the scored
+  pairs here is like that (D→E, the only such pair, is labelled unsure and
+  both versions alerted on it).
+
 ## 4. What made change detection hard
 
 Each false alert above was traced to its raw diff. Normalization already
@@ -674,8 +725,9 @@ All inputs are committed: [`bench/sites.json`](../bench/sites.json), and per
 run (`2026-12-05` is day 6; held-out set 2 is the run started 2026-12-07)
 `bench/results/<run>.json` (every fetch), `bench/labels/<run>.json` (the
 human labels, tied to snapshot hashes) and
-`bench/results/<run>-detect-v1.json` / `-detect-v2.json` (the detector's
-verdict per pair under each rules version).
+`bench/results/<run>-detect-v1.json` / `-detect-v2.json` / `-detect-v3.json`
+(the detector's verdict per pair under each rules version; v3 added
+2026-12-12, see 3.9).
 
 ```sh
 pnpm analyze          # rebuild every generated block in this file and docs/img/*.svg
@@ -684,4 +736,6 @@ pnpm analyze --check  # fail if this file or a chart is out of date (also a test
 
 `pnpm analyze` makes no API calls and needs no database. Re-running the
 detector itself (`pnpm bench:detect`) needs the local snapshot text, which is
-not committed.
+not committed. It replays every rules version and rewrites all three
+verdict files: the v1 and v2 verdicts come out the same (checked on
+2026-12-12), only their `generatedAt` changes.

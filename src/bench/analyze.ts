@@ -306,6 +306,53 @@ export function heldout2Ready(input: AnalysisInput): boolean {
   return Boolean(input.heldout2?.verdicts.v1 && input.heldout2.verdicts.v2);
 }
 
+/**
+ * Rules v1, v2 and v3 side by side on both held-out sets. v1 and v2 verdicts
+ * are the frozen ones from `pnpm bench:detect`; v3 was replayed later on the
+ * same stored snapshots and labels, so its rows are marked new.
+ */
+function rulesV3Table(input: AnalysisInput): string {
+  const held = heldOutUrls(input.sites);
+  const sets: [string, RunData | null, (v: PairVerdict) => boolean][] = [
+    ['Set 1 (2026-12-05)', input.day6, (v) => held.has(v.url)],
+    ['Set 2 (2026-12-07)', input.heldout2, () => true],
+  ];
+  const rows: string[][] = [];
+  for (const [name, run, keep] of sets) {
+    for (const rules of ['v1', 'v2', 'v3'] as const) {
+      const vs = run?.verdicts[rules]?.filter(keep);
+      const status = rules === 'v3' ? 'new' : 'frozen';
+      if (!vs) {
+        rows.push([name, rules, status, 'pending', 'pending', 'pending', 'pending']);
+        continue;
+      }
+      const s = score(vs, pagewatch);
+      rows.push([
+        name,
+        rules,
+        status,
+        String(scoredPairs(vs)),
+        `${pct(s.precision)} (${frac(s.tp, s.tp + s.fp)})`,
+        `${pct(s.recall)} (${frac(s.tp, s.tp + s.fn)})`,
+        frac(s.fp, s.fp + s.tn),
+      ]);
+    }
+  }
+  return table(
+    [
+      'Held-out set',
+      'Rules',
+      'Numbers',
+      'Scored pairs',
+      'Precision',
+      'Recall',
+      'Noise pairs falsely alerted',
+    ],
+    ['l', 'l', 'l', 'r', 'r', 'r', 'r'],
+    rows,
+  );
+}
+
 /** Every generated section of REPORT.md, keyed by marker name. */
 export function renderSections(input: AnalysisInput): Record<string, string> {
   const { day6, sites } = input;
@@ -577,6 +624,8 @@ export function renderSections(input: AnalysisInput): Record<string, string> {
     ['l', 'r', 'r', 'r', 'r', 'r'],
     [corpusRow('v1', corpusV1), corpusRow('v2', corpusV2), corpusRow('v3', corpusV3)],
   );
+
+  sections['rules-v3'] = rulesV3Table(input);
 
   return sections;
 }

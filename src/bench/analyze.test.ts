@@ -213,6 +213,21 @@ describe('renderSections', () => {
     expect(sections.credits).toContain('2026-12-07 (held-out set 2)');
   });
 
+  it('shows v1 and v2 as frozen and v3 as new, pending until v3 has run', () => {
+    const before = renderSections(base)['rules-v3']!;
+    expect(before).toContain(
+      '| Set 1 (2026-12-05) | v1 | frozen | 2 | 50.0% (1/2) | 100.0% (1/1) | 1/1 |',
+    );
+    expect(before).toMatch(/\| Set 1 \(2026-12-05\) \| v3 +\| new +\| pending/);
+    expect(before).toMatch(/\| Set 2 \(2026-12-07\) \| v2 +\| frozen +\| pending/);
+
+    const after = renderSections({
+      ...base,
+      day6: { ...day6, verdicts: { ...day6.verdicts, v3: day6.verdicts.v2 } },
+    })['rules-v3']!;
+    expect(after).toMatch(/\| Set 1 \(2026-12-05\) \| v3 +\| new +\| 2 +\| 100\.0% \(1\/1\)/);
+  });
+
   it('fills the v2 column once held-out set 2 is detected', () => {
     const done = {
       ...base,
