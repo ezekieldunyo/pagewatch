@@ -593,10 +593,10 @@ scrapes from the benchmark above.
 
 ## 6. Security design of Pagewatch
 
-These protect Pagewatch's own users and server. None of them involve testing
-Context.dev.
+These protect the operator's Pagewatch install and server. None of them
+involve testing Context.dev.
 
-- **SSRF guard.** Every user-supplied URL (watched pages and, most
+- **SSRF guard.** Every URL entered in the dashboard or API (watched pages and, most
   importantly, webhook destinations that Pagewatch fetches itself) is resolved
   and refused if any address is private, loopback, link-local or otherwise
   non-public ([`resolveSafeUrl`](../src/security/url-safety.ts#L143)). The
@@ -612,7 +612,7 @@ Context.dev.
   timestamps more than 5 minutes off, so a captured request can't be replayed
   later. Secrets are encrypted at rest (AES-256-GCM). Delivery uses an outbox
   with a stable `Pagewatch-Delivery-Id` so receivers can deduplicate retries.
-- **ReDoS guard.** Per-watch ignore patterns are user-written regexes. They
+- **ReDoS guard.** Per-watch ignore patterns are hand-written regexes. They
   are length- and count-limited, and run in a worker thread that is
   terminated after 100 ms
   ([`RegexRunner`](../src/diff/safe-regex.ts#L63)); the check still completes
@@ -621,7 +621,18 @@ Context.dev.
   renders all page content as text, ESLint bans `dangerouslySetInnerHTML` in
   the dashboard ([`eslint.config.js`](../eslint.config.js#L28)), and the
   server sends a strict Content Security Policy with no inline scripts or
-  styles ([`helmetOptions`](../src/api/app.ts#L49)).
+  styles ([`helmetOptions`](../src/api/app.ts#L56)).
+- **Admin session and local infrastructure.** Sessions, rate limits and job
+  queues live in Redis, so docker-compose binds every port to 127.0.0.1 and
+  Redis requires `REDIS_PASSWORD`
+  ([`docker-compose.yml`](../docker-compose.yml#L27)). Login is limited to 5
+  attempts a minute per client; behind a reverse proxy, `TRUST_PROXY` names
+  the proxy so the limit counts real clients
+  ([`TrustProxy`](../src/config.ts#L45)). `GET /health` shows the credit
+  budget only to a logged-in admin, and a page over 2 MiB of Markdown is
+  refused instead of stored
+  ([`assertSnapshotSize`](../src/crawl/snapshot.ts#L54)). These came out of a
+  self-audit; see [SECURITY.md](../SECURITY.md#self-audit-december-2026).
 
 ## 7. How Pagewatch relates to Context.dev monitors
 
