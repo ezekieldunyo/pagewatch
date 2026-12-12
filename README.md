@@ -18,7 +18,12 @@ ignore is still one click away in the change view.
 
 ## Quickstart
 
-Needs Node 22+, pnpm (`corepack enable pnpm`) and Docker.
+Pagewatch is self-hosted: you run it on your own machine or server, and it
+has a single admin login (one password in `.env`), not user accounts.
+
+Needs Node 22+, pnpm (`corepack enable pnpm`) and Docker. If ports 3000,
+5432, 6379, 1025 or 8025 are already taken, see
+[Ports already in use](docs/usage.md#ports-already-in-use).
 
 **Demo mode** (no Context.dev key, no credits used):
 
@@ -37,16 +42,18 @@ crawled.
 
 **Real mode** (watches real pages, about 1 credit per fetch):
 
-1. Put your key in `.env`: `CONTEXTDEV_API_KEY=ctxt_secret_...` (get one at
+1. Run `pnpm demo` once first: it creates `.env` with the secrets and starts
+   Docker. Stop it with Ctrl+C so port 3000 is free.
+2. Put your key in `.env`: `CONTEXTDEV_API_KEY=ctxt_secret_...` (get one at
    <https://context.dev/dashboard/api-keys>).
-2. Start the server and, in a second terminal, the worker:
+3. Start the server and, in a second terminal, the worker:
 
    ```sh
    pnpm build && pnpm start   # dashboard + API on http://localhost:3000
    pnpm worker                # scheduler + crawl and alert workers (uses credits)
    ```
 
-3. Add a watch in the dashboard. The worker checks every minute for due
+4. Add a watch in the dashboard. The worker checks every minute for due
    watches and stays within the free plan by default (10 requests a minute,
    2 at once, at most 30 credits a day; see [Configuration](#configuration)).
 
@@ -97,14 +104,14 @@ can deduplicate.
 
 ## Security
 
-Crawled pages and user-supplied URLs are untrusted, so:
+Crawled pages and the URLs entered in the dashboard or API are untrusted, so:
 
 - **SSRF guard:** every watch and webhook URL is resolved and refused if it
   points at a private, loopback or link-local address; connections are pinned
   to the checked address and every redirect is checked again.
 - **Signed webhooks** (HMAC-SHA256 over timestamp and body, 5-minute replay
   window), with signing secrets and Slack URLs encrypted at rest.
-- **ReDoS guard** for user-written ignore patterns (worker thread, 100 ms
+- **ReDoS guard** for hand-written ignore patterns (worker thread, 100 ms
   limit).
 - **XSS-safe rendering:** page content is only ever rendered as text, behind
   a strict Content Security Policy.
