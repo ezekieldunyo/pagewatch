@@ -488,7 +488,8 @@ do, nothing more. v3 has not been run on the benchmark pages.
 ### 3.9 Rules v3 on both held-out sets (replayed 2026-12-12)
 
 Rules v3 (countdowns, participant and listing counts, and a guard that stops
-churn suppression from hiding changed dates or added and removed items) were
+churn suppression from hiding changed dates, or added and removed items that
+haven't come and gone before) were
 written on 2026-12-12, after both held-out sets were collected and labelled.
 They were not tuned on these pages. On 2026-12-12 the stored snapshots of both
 sets were replayed through v1, v2 and v3 offline: no Context.dev calls, no
@@ -526,15 +527,23 @@ says anything about v2 or v3 on pages they weren't built from.
   break anything on these pages. It doesn't test the countdown rules on real
   pages; that needs pages that have countdowns.
 - **One pair has a different diff: simonwillison.net E→F (set 1, labelled
-  real).** Both versions alert. v2 suppressed 4 of its 19 changed blocks; v3
-  alerts on all 19. The 4 are removed `Play: <video title>` lines, the
-  extraction noise from 5.2. Earlier rounds made their positions "noisy", and
-  v2 hid them. v3 doesn't hide removed blocks, so the alert for this
-  real change now also lists 4 lines that weren't real changes. Alert verdicts
-  and scores don't change, but the alert gets noisier. On a page where only
-  those lines vanish, v3 would alert where v2 may not; none of the scored
-  pairs here is like that (D→E, the only such pair, is labelled unsure and
-  both versions alerted on it).
+  real).** Both versions alert, on 19 changed blocks. Five of them are removed
+  `Play: <video title>` lines, the extraction noise from 5.2. v2 hid 4 of
+  the 5, because earlier rounds had made their positions "noisy". v3 hides
+  3: the three videos that appeared in round B and vanished in round D, so
+  they have come and gone before. The other two appeared for the first time
+  in round E. Their first disappearance can't be told apart from a real
+  removal, so v3 shows them. The alert for this real change lists 2 lines
+  that weren't real changes, where v2 listed 1. Verdicts and scores don't
+  change. On a page where only such lines vanish, v3 alerts the first time a
+  line goes and stays quiet on later repeats. None of the scored pairs here is
+  like that (D→E, the only one, is labelled unsure and both versions alerted).
+- **v3 was revised once on 2026-12-12.** The first v3 replay never hid an
+  added or removed block, and this alert showed all 5 `Play:` lines.
+  After that, v3 was changed to hide an added or removed line when the watch
+  has seen that exact line both added and removed before (kept for 30 days)
+  and its position is noisy. The v3 numbers above come from the revised
+  rules; the scores were the same before and after.
 
 ## 4. What made change detection hard
 

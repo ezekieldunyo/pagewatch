@@ -67,8 +67,9 @@ are in [docs/usage.md](docs/usage.md).
   and participant counts, countdowns ("12 days left", per watch), cookie and
   newsletter banners, rotating tag lines and list order, then diffs headings,
   paragraphs, list items and table rows. Blocks that change on almost every
-  check are suppressed automatically, but a changed date or an added or
-  removed item always alerts.
+  check are suppressed automatically, but a changed date always alerts, and
+  so does an added or removed item unless that exact line keeps coming and
+  going.
 - **Change view** with a word-level diff and a toggle to show the suppressed
   noise.
 - **Alerts** by signed webhook, Slack or email, per watch or for all watches,

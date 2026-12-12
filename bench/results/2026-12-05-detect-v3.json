@@ -1,7 +1,7 @@
 {
   "runId": "2026-12-05",
   "rules": "v3",
-  "generatedAt": "2026-12-12T16:18:50.105Z",
+  "generatedAt": "2026-12-12T16:39:34.846Z",
   "pairs": [
     {
       "id": "https://docs.python.org/3/library/json.html#A->B",
@@ -755,9 +755,9 @@
       "labelSource": "human",
       "normalizedChanged": true,
       "changedBlocks": 19,
-      "suppressedBlocks": 0,
+      "suppressedBlocks": 3,
       "alerted": true,
-      "summary": "7 sections changed: Sunday, 6th December 2026, Saturday, 5th December 2026, Friday, 4th December 2026 and 4 more"
+      "summary": "4 sections changed: Sunday, 6th December 2026, Saturday, 5th December 2026, Friday, 4th December 2026 and 1 more"
     },
     {
       "id": "https://blog.github.com/changelog/#A->B",

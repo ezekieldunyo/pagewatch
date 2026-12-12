@@ -119,9 +119,13 @@ turn off **Ignore countdowns** on the watch page (or send
 What's left is diffed block by block (headings, paragraphs, list items, table
 rows). A block that changes on almost every crawl (4 of the last 5) is treated
 as noise: it is stored with the change but left out of alerts. That never
-hides a changed date or deadline, an added or removed list item or table row,
-or, on a watch with countdown masking off, a countdown tick. Only rewording at
-the same position is suppressed, such as a rotating "deal of the day".
+hides a changed date or deadline, a countdown tick on a watch with countdown
+masking off, or an added or removed item the first time it comes or goes.
+What it does hide: rewording at the same position, such as a rotating "deal
+of the day", and a line that keeps coming and going, such as an embed title
+that some extractions leave out. Once the watch has seen that exact line both
+added and removed (remembered for 30 days), its later comings and goings at a
+noisy position are noise.
 
 ```sh
 api localhost:3000/api/watches/<id>/changes      # newest first, ?limit=&cursor=
