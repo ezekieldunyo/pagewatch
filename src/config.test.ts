@@ -59,6 +59,24 @@ describe('parseConfig', () => {
     }
   });
 
+  it('listens on loopback only unless HOST is set', () => {
+    // Fastify binds 'localhost' to every loopback address (127.0.0.1 and ::1).
+    expect(parseConfig(valid).HOST).toBe('localhost');
+    expect(parseConfig({ ...valid, HOST: '' }).HOST).toBe('localhost');
+  });
+
+  it('accepts HOST as localhost or a plain IP address', () => {
+    for (const ok of ['0.0.0.0', '::', '127.0.0.1', '::1', '192.168.1.20']) {
+      expect(parseConfig({ ...valid, HOST: ok }).HOST, ok).toBe(ok);
+    }
+  });
+
+  it('refuses a HOST that is not localhost or an IP address', () => {
+    for (const bad of ['example.com', '0', '10.0.0.0/8', 'localhost:3000', 'true']) {
+      expect(() => parseConfig({ ...valid, HOST: bad }), bad).toThrowError(/HOST/);
+    }
+  });
+
   it('trusts no proxy unless TRUST_PROXY is set', () => {
     expect(parseConfig(valid).TRUST_PROXY).toBe(false);
     expect(parseConfig({ ...valid, TRUST_PROXY: '' }).TRUST_PROXY).toBe(false);

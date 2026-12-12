@@ -155,6 +155,7 @@ each one. `pnpm demo` fills in the required secrets for you.
 | `REDIS_PASSWORD`                 | `pagewatch`                                               | password docker-compose gives Redis; change it together with `REDIS_URL`                    |
 | `CONTEXTDEV_API_KEY`             | placeholder                                               | Context.dev secret key; needed only to watch real pages                                     |
 | `PORT`                           | `3000`                                                    | port of the API server and dashboard                                                        |
+| `HOST`                           | `localhost`                                               | address the server listens on; `0.0.0.0` to accept connections from other machines          |
 | `TRUST_PROXY`                    | empty                                                     | proxy IPs/CIDRs (e.g. `loopback`); set behind nginx/Caddy so login limits are per client    |
 | `ADMIN_PASSWORD`                 | empty                                                     | dashboard password, 12+ characters; required in production (a random one is printed in dev) |
 | `SECRETS_ENCRYPTION_KEY`         | **required**                                              | 32 random bytes, base64: encrypts webhook secrets and Slack URLs. Back it up                |

@@ -23,7 +23,10 @@ credits.
 ## Ports already in use
 
 docker-compose publishes Postgres on 5432, Redis on 6379 and Mailpit on
-1025 (SMTP) and 8025 (inbox), all on 127.0.0.1 only. The server listens on 3000. If something else already uses one of these ports, set the port
+1025 (SMTP) and 8025 (inbox), all on 127.0.0.1 only. The server listens on
+port 3000, on localhost only unless you set `HOST` (`0.0.0.0` to accept
+connections from other machines; put it behind HTTPS and set `TRUST_PROXY`
+if you do). If something else already uses one of these ports, set the port
 variable in `.env` (Docker Compose reads it from there) and change the
 matching URL to the same port:
 

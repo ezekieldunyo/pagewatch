@@ -70,6 +70,15 @@ const EnvSchema = z
     REDIS_URL: z.url({ protocol: /^rediss?$/ }),
     CONTEXTDEV_API_KEY: z.string().min(1),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+    // Address the API server listens on. Loopback by default, so a laptop
+    // install isn't reachable from the network; 0.0.0.0 or :: to listen on
+    // every interface (in a container, or with the proxy on another host).
+    HOST: z.preprocess(
+      (v) => (v === '' || v === undefined ? 'localhost' : v),
+      z.string().refine((v) => v === 'localhost' || isPlainIp(v), {
+        message: 'must be localhost or an IP address (0.0.0.0 or :: for every interface)',
+      }),
+    ),
     // Reverse proxies allowed to set X-Forwarded-For (see TrustProxy above).
     TRUST_PROXY: TrustProxy,
     // Crawl jobs one worker process runs at once.
