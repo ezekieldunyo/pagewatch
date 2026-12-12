@@ -30,7 +30,7 @@ In scope: Pagewatch's own code. Areas of particular interest:
 - **Auth:** the admin session, CSRF protection and login rate limiting
   (`src/api/auth.ts`).
 - **Webhook signing** and replay protection (`docs/webhooks.md`).
-- **ReDoS:** user ignore patterns run in a worker thread with a time limit.
+- **ReDoS:** ignore patterns run in a worker thread with a time limit.
 - **XSS:** crawled page content in the dashboard.
 - **Secrets at rest:** webhook secrets and Slack URLs are AES-256-GCM
   encrypted.

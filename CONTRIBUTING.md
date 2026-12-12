@@ -25,7 +25,7 @@ The README has the full quickstart and the list of scripts.
   `pnpm record-fixture <url>`, which makes one real call.
 - **Keep Context.dev behind `src/contextdev/`.** The rest of the code only
   sees `PageFetcher` and `FetchResult`, never the API's response shape.
-- **Every user-supplied URL goes through `src/security/url-safety.ts`** before
+- **Every URL entered in the dashboard or API goes through `src/security/url-safety.ts`** before
   it's stored or fetched. This matters most for webhook URLs, which the
   server fetches itself.
 - **Page content is untrusted.** The dashboard renders it as text only.
