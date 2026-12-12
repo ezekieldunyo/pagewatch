@@ -20,6 +20,27 @@ created by `pnpm seed:demo` are paused and flagged as demo data: the
 scheduler, the worker and "check now" all refuse them, so they never cost
 credits.
 
+## Ports already in use
+
+docker-compose publishes Postgres on 5432, Redis on 6379 and Mailpit on
+1025 (SMTP) and 8025 (inbox), all on 127.0.0.1 only. The server listens on 3000. If something else already uses one of these ports, set the port
+variable in `.env` (Docker Compose reads it from there) and change the
+matching URL to the same port:
+
+| Port taken  | Set in `.env`                                                                                     |
+| ----------- | ------------------------------------------------------------------------------------------------- |
+| 5432        | `POSTGRES_PORT=15432` and `DATABASE_URL=postgres://pagewatch:pagewatch@localhost:15432/pagewatch` |
+| 6379        | `REDIS_PORT=16379` and `REDIS_URL=redis://:pagewatch@localhost:16379`                             |
+| 1025 / 8025 | `MAILPIT_SMTP_PORT=11025` and `SMTP_URL=smtp://localhost:11025` / `MAILPIT_UI_PORT=18025`         |
+| 3000        | `PORT=3100` and `PUBLIC_URL=http://localhost:3100`                                                |
+
+`pnpm demo` writes `.env` before it starts Docker, so if the first run stops
+on a port clash, edit `.env` and run `pnpm demo` again. With a different
+server port, start `pnpm dev:web` with `PAGEWATCH_API_URL=http://localhost:3100`
+so its `/api` proxy finds the server. The tests read `TEST_DATABASE_URL` and
+`TEST_REDIS_URL` instead (defaults: database `pagewatch_test` on
+localhost:5432, Redis database 1 on localhost:6379).
+
 ## Dashboard and API access
 
 Sign in to the dashboard with `ADMIN_PASSWORD`. Every API route is under
@@ -29,7 +50,9 @@ public. The session cookie is `HttpOnly` and `SameSite=Lax` (`Secure`, with a
 must also send the session's CSRF token in `x-csrf-token`. Login is limited to
 5 attempts per minute per IP. Behind a reverse proxy, set `TRUST_PROXY` to
 the proxy's address (`loopback` if it runs on the same host) so the limit
-counts each client, not the proxy. In production the server refuses to start
+counts each client, not the proxy. Sessions, rate limits and job queues live
+in Redis, which is why docker-compose's Redis requires `REDIS_PASSWORD`
+(`REDIS_URL` must carry the same password). In production the server refuses to start
 without `ADMIN_PASSWORD`; in development, if it's empty, a random one is
 generated and printed at startup. Changing `ADMIN_PASSWORD` and restarting
 ends every existing session.
@@ -55,6 +78,10 @@ in `web/`), and serves a strict Content Security Policy with no inline
 scripts or styles.
 
 ## Change detection
+
+A page whose Markdown is over 2 MiB is not stored: the check fails with an
+error on the watch (the fetch's credit is still spent) and isn't retried.
+Typical pages are tens of KB.
 
 Each new snapshot is compared with the previous one. Before comparing,
 Pagewatch normalizes the Markdown so noise doesn't count as a change:
