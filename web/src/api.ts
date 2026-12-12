@@ -94,6 +94,7 @@ export const client = {
       intervalMinutes: number;
       active: boolean;
       ignorePatterns: string[];
+      maskCountdowns: boolean;
     }>,
   ) => request(WatchSchema, 'PATCH', api(`/watches/${id}`), input),
   deleteWatch: (id: string) => request(null, 'DELETE', api(`/watches/${id}`)),

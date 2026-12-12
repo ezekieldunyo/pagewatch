@@ -101,20 +101,34 @@ cookies" is kept. The boilerplate list lives in
 [`config/boilerplate.json`](../config/boilerplate.json); add your own patterns
 there. After changing it, run `pnpm rehash-snapshots`.
 
-Rules v2 (the default since the benchmark in [REPORT.md](REPORT.md)) also
-ignore counted quantities ("1,204 downloads", "comments: 14"), compact
-relative times ("2d", "5h" next to a post), rotating lines of tag links, and
-unordered list items that only changed order. Prices, stock levels, version
-numbers and numbered lists (rankings, steps) still count.
+Rules v2 (from the benchmark in [REPORT.md](REPORT.md)) also ignore counted
+quantities ("1,204 downloads", "comments: 14"), compact relative times ("2d",
+"5h" next to a post), rotating lines of tag links, and unordered list items
+that only changed order. Prices, stock levels, version numbers and numbered
+lists (rankings, steps) still count.
+
+Rules v3, the default, also ignore how many people signed up ("1,204
+participants", "Attendees: 88"), the size of a listing ("Showing 1-20 of 345
+hackathons") and countdowns that change by themselves ("12 days left", "ends
+in 3 hours"). The deadline itself is kept: "Nov 11, 2026 - Jan 11, 2027" moving
+is a change. Team-size rules ("up to 4 participants") and quantities ("3 seats
+left") still count. Countdown masking is a per-watch setting, on by default:
+turn off **Ignore countdowns** on the watch page (or send
+`{"maskCountdowns": false}`) to get an alert on every tick.
 
 What's left is diffed block by block (headings, paragraphs, list items, table
 rows). A block that changes on almost every crawl (4 of the last 5) is treated
-as noise: it is stored with the change but left out of alerts.
+as noise: it is stored with the change but left out of alerts. That never
+hides a changed date or deadline, an added or removed list item or table row,
+or, on a watch with countdown masking off, a countdown tick. Only rewording at
+the same position is suppressed, such as a rotating "deal of the day".
 
 ```sh
 api localhost:3000/api/watches/<id>/changes      # newest first, ?limit=&cursor=
 api localhost:3000/api/changes/<changeId>        # full block + word diff
 api localhost:3000/api/watches/<id>/snapshots    # newest first, ?limit=&cursor=
+# Get an alert on every countdown tick for one watch:
+api -X PATCH localhost:3000/api/watches/<id> -d '{"maskCountdowns":false}'
 # Ignore a visitor counter on one watch:
 api -X PATCH localhost:3000/api/watches/<id> \
   -d '{"ignorePatterns":["^visitors today: \\d+$"]}'

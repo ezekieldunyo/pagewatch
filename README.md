@@ -63,10 +63,12 @@ are in [docs/usage.md](docs/usage.md).
 ## Features
 
 - **Noise-aware change detection.** Normalizes whitespace, tracking
-  parameters, relative times ("3 hours ago", "2d"), copyright years, counters,
-  cookie and newsletter banners, rotating tag lines and list order, then diffs
-  headings, paragraphs, list items and table rows. Blocks that change on
-  almost every check are suppressed automatically.
+  parameters, relative times ("3 hours ago", "2d"), copyright years, counters
+  and participant counts, countdowns ("12 days left", per watch), cookie and
+  newsletter banners, rotating tag lines and list order, then diffs headings,
+  paragraphs, list items and table rows. Blocks that change on almost every
+  check are suppressed automatically, but a changed date or an added or
+  removed item always alerts.
 - **Change view** with a word-level diff and a toggle to show the suppressed
   noise.
 - **Alerts** by signed webhook, Slack or email, per watch or for all watches,

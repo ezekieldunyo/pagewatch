@@ -299,6 +299,10 @@ export function WatchDetailPage() {
     mutationFn: (active: boolean) => client.updateWatch(id, { active }),
     onSuccess: (w) => queryClient.setQueryData(['watch', id], w),
   });
+  const countdowns = useMutation({
+    mutationFn: (maskCountdowns: boolean) => client.updateWatch(id, { maskCountdowns }),
+    onSuccess: (w) => queryClient.setQueryData(['watch', id], w),
+  });
   const remove = useMutation({
     mutationFn: () => client.deleteWatch(id),
     onSuccess: () => {
@@ -349,6 +353,24 @@ export function WatchDetailPage() {
           <IgnorePatterns key={watch.ignorePatterns.join('\n')} watch={watch} />
           <Card>
             <CardHeader title="Settings" />
+            <div className="border-b border-slate-100 px-4 py-3">
+              <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700 select-none">
+                <input
+                  type="checkbox"
+                  checked={watch.maskCountdowns}
+                  disabled={countdowns.isPending}
+                  onChange={(e) => countdowns.mutate(e.target.checked)}
+                  className="mt-0.5 size-4 rounded border-slate-300 accent-slate-900"
+                />
+                <span>
+                  Ignore countdowns
+                  <span className="block text-xs text-slate-500">
+                    “12 days left”, “ends in 3 hours”. Turn off to get an alert on every tick. Dates
+                    and added or removed items always alert.
+                  </span>
+                </span>
+              </label>
+            </div>
             <div className="flex flex-wrap gap-2 px-4 py-3">
               <Button
                 busy={toggle.isPending}
@@ -368,9 +390,11 @@ export function WatchDetailPage() {
                 Delete watch
               </Button>
             </div>
-            {(toggle.error ?? remove.error) && (
+            {(toggle.error ?? countdowns.error ?? remove.error) && (
               <div className="px-4 pb-3">
-                <FieldError>{errorMessage(toggle.error ?? remove.error)}</FieldError>
+                <FieldError>
+                  {errorMessage(toggle.error ?? countdowns.error ?? remove.error)}
+                </FieldError>
               </div>
             )}
           </Card>
