@@ -79,6 +79,33 @@ describe('splitSuppressed (guarded)', () => {
   });
 });
 
+describe('splitSuppressed: lines that have come and gone before', () => {
+  const PLAY = 'Friday|paragraph|6';
+  const line = 'Play: Datasette Charts';
+  const flapped = new Set([line]);
+  const guard = { countdownsMasked: true, flapped };
+
+  it('hides a removal at a noisy position when the same line was added and removed before', () => {
+    const r = removed(PLAY, line);
+    expect(splitSuppressed([r], new Set([PLAY]), guard).suppressed).toEqual([r]);
+  });
+
+  it('hides a re-addition of such a line, list items included', () => {
+    const a = added(ITEM, line);
+    expect(splitSuppressed([a], new Set([ITEM]), guard).suppressed).toEqual([a]);
+  });
+
+  it('still alerts on a line without that history', () => {
+    const r = removed(PLAY, 'Play: a video seen for the first time');
+    expect(splitSuppressed([r], new Set([PLAY]), guard).meaningful).toEqual([r]);
+  });
+
+  it('still alerts when the position is not noisy', () => {
+    const r = removed(PLAY, line);
+    expect(splitSuppressed([r], new Set(), guard).meaningful).toEqual([r]);
+  });
+});
+
 describe('splitSuppressed (unguarded, rules v1/v2)', () => {
   it('suppresses everything at a noisy position, as before', () => {
     const c = modified(DEAL, 'Sale ends Dec 12, 2026.', 'Sale ends Dec 19, 2026.');

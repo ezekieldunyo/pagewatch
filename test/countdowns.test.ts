@@ -112,6 +112,39 @@ describe('countdowns and counts (rules v3)', () => {
   });
 });
 
+describe('lines that come and go (rules v3)', () => {
+  const blog = (...play: string[]) =>
+    [
+      '# Weblog',
+      '',
+      '## Friday, 4th December 2026',
+      '',
+      'Datasette in WebAssembly, a short post.',
+      ...play.flatMap((l) => ['', l]),
+      '',
+      '## Elsewhere',
+      '',
+      'Links of the day.',
+    ].join('\n');
+
+  it('alerts until a line has come and gone, then hides its repeats; a new line still alerts', async () => {
+    const w = await insertWatch();
+    const play = 'Play: Datasette in WebAssembly';
+    const changes = await crawlAll(w.id, [
+      blog(),
+      blog(play), // 1. added for the first time: alert
+      blog(), // 2. removed, never removed before: alert
+      blog(play), // 3. back again: has come and gone, but the position isn't noisy yet: alert
+      blog(), // 4. noisy position (4 of 4) and a repeat: hidden
+      blog(play), // 5. hidden
+      blog(play, 'Play: A brand-new video'), // 6. a line never seen before, added: alert
+    ]);
+    expect(changes.map((c) => c !== null)).toEqual([false, true, true, true, false, false, true]);
+    const last = changes.at(-1)!.diff as StoredDiff;
+    expect(JSON.stringify(last.blocks)).toContain('A brand-new video');
+  });
+});
+
 describe('maskCountdowns in the API', () => {
   it('is on for a new watch and can be turned off and on', async () => {
     const created = await api({

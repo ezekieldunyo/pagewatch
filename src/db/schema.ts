@@ -102,6 +102,27 @@ export const watchNoise = pgTable(
   (t) => [primaryKey({ columns: [t.watchId, t.blockKey] })],
 );
 
+/**
+ * Rules v3: which exact block texts (by sha256 of the normalized text) have
+ * been added and which removed in this watch's earlier comparisons. A line
+ * that has done both "comes and goes" (an embed title an extraction sometimes
+ * leaves out), so churn suppression may hide its repeats. Rows not touched
+ * for LINE_HISTORY_DAYS (src/diff/churn.ts) are pruned.
+ */
+export const watchLineHistory = pgTable(
+  'watch_line_history',
+  {
+    watchId: uuid('watch_id')
+      .notNull()
+      .references(() => watches.id, { onDelete: 'cascade' }),
+    textHash: text('text_hash').notNull(),
+    added: boolean('added').notNull().default(false),
+    removed: boolean('removed').notNull().default(false),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.watchId, t.textHash] })],
+);
+
 export const destinationType = pgEnum('destination_type', ['webhook', 'slack', 'email']);
 export const deliveryStatus = pgEnum('delivery_status', ['pending', 'delivered', 'failed']);
 

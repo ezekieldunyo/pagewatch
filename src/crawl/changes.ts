@@ -1,7 +1,13 @@
 import { createDeliveriesForChange } from '../alerts/outbox.js';
 import type { DbOrTx } from '../db/client.js';
 import { changes, type Change, type Snapshot } from '../db/schema.js';
-import { recordComparison, splitSuppressed, type ChurnGuard } from '../diff/churn.js';
+import {
+  loadFlapped,
+  recordComparison,
+  recordLines,
+  splitSuppressed,
+  type ChurnGuard,
+} from '../diff/churn.js';
 import { diffNormalized, summarize, type BlockChange } from '../diff/detect.js';
 import { normalize, type Normalized } from '../diff/normalize.js';
 
@@ -42,7 +48,8 @@ const defaultPair = async (previousMarkdown: string, currentMarkdown: string) =>
  * 1. Same normalized hash: no change (fast path, no diffing).
  * 2. Otherwise diff the blocks.
  * 3. Update the watch's churn history; drop changes in noisy blocks, except
- *    the ones the churn guard protects (dates, added or removed items).
+ *    the ones the churn guard protects (dates, added or removed items that
+ *    haven't come and gone before).
  * 4. Store a row only if meaningful changes remain, plus one pending
  *    delivery per matching destination (the alert outbox).
  */
@@ -69,7 +76,10 @@ export async function detectAndStoreChange(
     current.watchId,
     diff.blocks.map((b) => b.key),
   );
-  const guard = opts.churnGuard === undefined ? { countdownsMasked: true } : opts.churnGuard;
+  const base = opts.churnGuard === undefined ? { countdownsMasked: true } : opts.churnGuard;
+  // v3: lines this watch has seen come and go before (history read before this comparison is recorded).
+  const guard = base && { ...base, flapped: await loadFlapped(db, current.watchId, diff.blocks) };
+  if (guard) await recordLines(db, current.watchId, diff.blocks);
   const { meaningful, suppressed } = splitSuppressed(diff.blocks, noisy, guard);
   if (meaningful.length === 0) return null;
 

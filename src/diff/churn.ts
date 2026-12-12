@@ -5,9 +5,10 @@
  * changed in each of the last WINDOW comparisons. A block that changed in at
  * least THRESHOLD of them is "noisy": still stored, never alerted on.
  */
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { createHash } from 'node:crypto';
+import { and, eq, inArray, lt, sql } from 'drizzle-orm';
 import type { DbOrTx } from '../db/client.js';
-import { watchNoise } from '../db/schema.js';
+import { watchLineHistory, watchNoise } from '../db/schema.js';
 import { blockKindOfKey, type BlockChange } from './detect.js';
 import { protectedTokens } from './normalize.js';
 
@@ -77,6 +78,11 @@ export async function recordComparison(
 export type ChurnGuard = {
   /** The watch masks countdowns; when it doesn't, a countdown tick must alert. */
   countdownsMasked: boolean;
+  /**
+   * Block texts this watch has already seen both added and removed in earlier
+   * comparisons (see loadFlapped): their repeats may be hidden.
+   */
+  flapped?: ReadonlySet<string>;
 } | null;
 
 /** Block kinds that are items of a list: adding or swapping one is never noise. */
@@ -90,9 +96,12 @@ const sameTokens = (a: string, b: string, countdowns: boolean) =>
  * noisy positions. With a guard, a noisy position only hides:
  *   - a modified block whose dates (and kept countdowns) are unchanged, and
  *   - a paragraph or heading replaced in place (removed and added at the same
- *     position), like a rotating "deal of the day", with the same dates.
- * Added or removed list items and table rows, pure additions and removals,
- * and any change to a date always alert.
+ *     position), like a rotating "deal of the day", with the same dates, and
+ *   - an added or removed block (list items too) whose exact text has come
+ *     and gone before: added in one earlier comparison and removed in
+ *     another, like an embed title that extractions sometimes leave out.
+ * Any other added or removed list item or table row, any other pure addition
+ * or removal, and any change to a date always alert.
  */
 export function splitSuppressed(
   blocks: BlockChange[],
@@ -104,6 +113,7 @@ export function splitSuppressed(
     if (!guard) return true;
     const countdowns = guard.countdownsMasked;
     if (c.kind === 'modified') return sameTokens(c.before, c.after, countdowns);
+    if (guard.flapped?.has(c.text)) return true;
     if (ITEM_KINDS.has(blockKindOfKey(c.key))) return false;
     const other = blocks.find(
       (o) => o.key === c.key && o.kind === (c.kind === 'added' ? 'removed' : 'added'),
@@ -115,4 +125,72 @@ export function splitSuppressed(
   const suppressed: BlockChange[] = [];
   for (const c of blocks) (hide(c) ? suppressed : meaningful).push(c);
   return { meaningful, suppressed };
+}
+
+/** Line history older than this is forgotten: an item that left long ago and returns is news. */
+export const LINE_HISTORY_DAYS = 30;
+
+const textHash = (text: string) => createHash('sha256').update(text).digest('hex');
+
+type AddedOrRemoved = Extract<BlockChange, { kind: 'added' | 'removed' }>;
+const addedOrRemoved = (blocks: BlockChange[]): AddedOrRemoved[] =>
+  blocks.filter((b): b is AddedOrRemoved => b.kind !== 'modified');
+
+/**
+ * The texts among this comparison's added and removed blocks that the watch
+ * has seen both added and removed before. Read before `recordLines`, so the
+ * current comparison never counts as its own history.
+ */
+export async function loadFlapped(
+  db: DbOrTx,
+  watchId: string,
+  blocks: BlockChange[],
+): Promise<Set<string>> {
+  const byHash = new Map(addedOrRemoved(blocks).map((b) => [textHash(b.text), b.text]));
+  if (byHash.size === 0) return new Set();
+  const rows = await db
+    .select({ textHash: watchLineHistory.textHash })
+    .from(watchLineHistory)
+    .where(
+      and(
+        eq(watchLineHistory.watchId, watchId),
+        inArray(watchLineHistory.textHash, [...byHash.keys()]),
+        eq(watchLineHistory.added, true),
+        eq(watchLineHistory.removed, true),
+      ),
+    );
+  return new Set(rows.map((r) => byHash.get(r.textHash)!));
+}
+
+/** Remember which texts this comparison added and removed, and forget stale ones. */
+export async function recordLines(
+  db: DbOrTx,
+  watchId: string,
+  blocks: BlockChange[],
+  now = new Date(),
+): Promise<void> {
+  const seen = new Map<string, { added: boolean; removed: boolean }>();
+  for (const b of addedOrRemoved(blocks)) {
+    const h = textHash(b.text);
+    const s = seen.get(h) ?? { added: false, removed: false };
+    s[b.kind] = true;
+    seen.set(h, s);
+  }
+  if (seen.size) {
+    await db
+      .insert(watchLineHistory)
+      .values([...seen].map(([h, s]) => ({ watchId, textHash: h, ...s, updatedAt: now })))
+      .onConflictDoUpdate({
+        target: [watchLineHistory.watchId, watchLineHistory.textHash],
+        set: {
+          added: sql`${watchLineHistory.added} or excluded."added"`,
+          removed: sql`${watchLineHistory.removed} or excluded."removed"`,
+          updatedAt: now,
+        },
+      });
+  }
+  const cutoff = new Date(now.getTime() - LINE_HISTORY_DAYS * 24 * 60 * 60 * 1000);
+  await db
+    .delete(watchLineHistory)
+    .where(and(eq(watchLineHistory.watchId, watchId), lt(watchLineHistory.updatedAt, cutoff)));
 }

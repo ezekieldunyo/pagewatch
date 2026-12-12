@@ -50,6 +50,13 @@
       "when": 1797048266926,
       "tag": "0006_watch_mask_countdowns",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797093141952,
+      "tag": "0007_watch_line_history",
+      "breakpoints": true
     }
   ]
 }
