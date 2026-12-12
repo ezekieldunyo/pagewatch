@@ -469,16 +469,19 @@ v2 removes none of the three false alerts here: two on the Bluesky profile
 the iFixit product page (rotating product and question widgets).
 
 **Development corpus** ([`test/corpus/`](../test/corpus)): hand-written
-cases the rules were built and tuned against, 32 from day 3 and 15 added with
-v2 (7 noise cases and 8 guard cases). A perfect score here shows the rules do
-what they were written to do, nothing more.
+cases the rules were built and tuned against: 32 from day 3, 15 added with
+v2 (7 noise cases and 8 guard cases) and 5 added with v3 (countdowns and
+participant counts as noise; a moved deadline and an added or removed item
+as guards). A perfect score here shows the rules do what they were written to
+do, nothing more. v3 has not been run on the benchmark pages.
 
 <!-- analyze:corpus -->
 
 | Rules | Cases | Real changes | Noise |      Precision |         Recall |
 | ----- | ----: | -----------: | ----: | -------------: | -------------: |
-| v1    |    47 |           22 |    25 |  75.9% (22/29) | 100.0% (22/22) |
-| v2    |    47 |           22 |    25 | 100.0% (22/22) | 100.0% (22/22) |
+| v1    |    52 |           25 |    27 |  73.5% (25/34) | 100.0% (25/25) |
+| v2    |    52 |           25 |    27 |  92.6% (25/27) | 100.0% (25/25) |
+| v3    |    52 |           25 |    27 | 100.0% (25/25) | 100.0% (25/25) |
 
 <!-- /analyze:corpus -->
 

@@ -21,16 +21,30 @@
  * and, after step 6:
  *   sortListRuns         unordered list items compared as a set, not in order
  *
- * `rules: 'v1'` gives the day-3 pipeline without them, so the benchmark can
- * compare both versions on the same snapshots.
+ * Rules v3 (2026-12-12) adds, per block, after the v2 steps:
+ *   maskParticipantCounts  "1,204 participants", "Attendees: 88"
+ *   maskListingCounts      "Showing 1-20 of 345 hackathons"
+ *   maskCountdowns         "12 days left", "ends in 3 days" (per watch, on by
+ *                          default: `countdowns: false` keeps every tick)
+ * v3 also guards churn suppression (src/diff/churn.ts): a changed date or an
+ * added/removed item is never hidden as noise.
+ *
+ * `rules: 'v1'` and `'v2'` give the older pipelines without the later steps,
+ * so the benchmark can replay each version on the same snapshots.
  */
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
 
-export const RULES_VERSIONS = ['v1', 'v2'] as const;
+export const RULES_VERSIONS = ['v1', 'v2', 'v3'] as const;
 export type RulesVersion = (typeof RULES_VERSIONS)[number];
 /** The rules the app uses. */
-export const CURRENT_RULES: RulesVersion = 'v2';
+export const CURRENT_RULES: RulesVersion = 'v3';
+
+/** Per-watch normalization settings. */
+export type NormalizeOptions = {
+  /** v3: mask countdowns like "12 days left" (default true). */
+  countdowns?: boolean;
+};
 
 // --- 1. whitespace and Markdown formatting -----------------------------------
 
@@ -312,6 +326,91 @@ export function applyV2Masks(block: Block): Block {
   return text === block.text ? block : { ...block, text };
 }
 
+// --- v3: countdowns, participant and listing counts ---------------------------
+
+const COUNTDOWN_WORD = '(?:seconds?|secs?|minutes?|mins?|hours?|hrs?|days?|weeks?|wks?|months?)';
+const COUNTDOWN_UNIT = `(?:${COUNTDOWN_WORD}|s|m|h|d|w)`;
+const AMOUNT = `(?:\\d{1,4}\\s?${COUNTDOWN_UNIT}|(?:an?|one)\\s+${COUNTDOWN_WORD})`;
+/** "12 days", "a week", "2 days, 4 hours", "3d 4h". */
+const DURATION = `${AMOUNT}(?:,?\\s+(?:and\\s+)?\\d{1,4}\\s?${COUNTDOWN_UNIT})*`;
+
+const COUNTDOWNS: [RegExp, string][] = [
+  // 12 days left / 3 hours remaining / 5 days to go / 3d 4h left
+  [new RegExp(`\\b${DURATION}\\s+(?:left|remaining|to go)\\b`, 'gi'), '{countdown}'],
+  // ends in 3 days / closes in 12 hours / starts in a week / due in 6 days
+  [
+    new RegExp(
+      `\\b((?:ends?|ending|closes?|closing|starts?|starting|opens?|opening|due|expires?|launch(?:es)?)\\s+in\\s+)${DURATION}\\b`,
+      'gi',
+    ),
+    '$1{countdown}',
+  ],
+];
+
+/**
+ * Mask relative countdowns that change by themselves every day or hour. Only
+ * a duration followed by "left/remaining/to go", or after "ends in" and the
+ * like. The deadline itself ("Jan 11, 2027"), a duration without those words
+ * ("runs for 30 days") and a quantity ("3 seats left") are left alone.
+ */
+export function maskCountdowns(text: string): string {
+  return COUNTDOWNS.reduce((acc, [re, ph]) => acc.replace(re, ph), text);
+}
+
+const PARTICIPANT_NOUN = '(?:participants?|attendees?|registrants?|entrants?)';
+/** "up to 4 participants" and "max 4 participants" are rules, not counts. */
+const NOT_A_LIMIT = '(?<!\\b(?:to|max|maximum|min|minimum|least|most|of)\\.?:?\\s)';
+
+const PARTICIPANT_COUNTS: [RegExp, string][] = [
+  [new RegExp(`${NOT_A_LIMIT}${COUNT_NUM}(?=\\s+${PARTICIPANT_NOUN}\\b)`, 'gi'), '{count}'],
+  [new RegExp(`\\b(${PARTICIPANT_NOUN})(\\s*[:=]\\s*)${COUNT_NUM}(?![\\w])`, 'gi'), '$1$2{count}'],
+];
+
+/** Mask how many people signed up ("1,204 participants"), not team-size rules. */
+export function maskParticipantCounts(text: string): string {
+  return PARTICIPANT_COUNTS.reduce((acc, [re, ph]) => acc.replace(re, ph), text);
+}
+
+/** "Showing 24 hackathons", "Showing 1-20 of 345 results". */
+const LISTING_COUNT =
+  /\b(showing|displaying)\s+(?:\d[\d,]*\s*(?:[-–]|to)\s*\d[\d,]*\s+of\s+)?\d[\d,]*(?=\s+[A-Za-z])/gi;
+
+/** Mask the size of a listing: an added or removed item still shows as its own block. */
+export function maskListingCounts(text: string): string {
+  return text.replace(LISTING_COUNT, '$1 {count}');
+}
+
+/** The v3 per-block steps (after v2's). Code blocks are left as they are. */
+export function applyV3Masks(block: Block, opts: NormalizeOptions = {}): Block {
+  if (block.kind === 'code') return block;
+  let text = maskListingCounts(maskParticipantCounts(block.text));
+  if (opts.countdowns !== false) text = maskCountdowns(text);
+  return text === block.text ? block : { ...block, text };
+}
+
+/**
+ * Tokens whose change must always reach an alert, even in a block that churns:
+ * dates and times left in normalized text (volatile ones are already masked),
+ * plus countdowns when the watch keeps them. Churn suppression compares these.
+ */
+export function protectedTokens(text: string, opts: NormalizeOptions = {}): string[] {
+  const found: { at: number; token: string }[] = [];
+  const taken: [number, number][] = [];
+  const res = DATES_AND_TIMES.map(([re]) => re);
+  if (opts.countdowns === false) res.push(...COUNTDOWNS.map(([re]) => re));
+  for (const re of res) {
+    for (const m of text.matchAll(new RegExp(re.source, re.flags))) {
+      const start = m.index;
+      const end = start + m[0].length;
+      // Longer forms run first; skip pieces of a date already found.
+      if (taken.some(([s, e]) => start < e && end > s)) continue;
+      taken.push([start, end]);
+      found.push({ at: start, token: m[0] });
+    }
+  }
+  return found.sort((a, b) => a.at - b.at).map((f) => f.token);
+}
+
 const THEMATIC_BREAK = /^(?:-{3,}|\*{3,}|_{3,})$/;
 /** At most this many blocks after the last `---` count as a footer. */
 const MAX_FOOTER_BLOCKS = 3;
@@ -493,14 +592,16 @@ export function finishNormalize(
   text: string,
   boilerplate?: BoilerplateRules,
   version: RulesVersion = CURRENT_RULES,
+  opts: NormalizeOptions = {},
 ): Normalized {
   const rules = boilerplate ?? (defaultRules ??= loadBoilerplate());
   const raw = splitBlocks(text);
   const footer = footerStart(raw);
   let masked = raw.map((b, i) => ({ ...b, text: maskVolatile(b.text, { footer: i >= footer }) }));
-  if (version === 'v2') masked = masked.map(applyV2Masks);
+  if (version !== 'v1') masked = masked.map(applyV2Masks);
+  if (version === 'v3') masked = masked.map((b) => applyV3Masks(b, opts));
   let blocks = removeBoilerplate(masked, rules);
-  if (version === 'v2') blocks = sortListRuns(blocks);
+  if (version !== 'v1') blocks = sortListRuns(blocks);
   return { text: blocks.map((b) => b.text).join('\n\n'), blocks };
 }
 
@@ -509,6 +610,7 @@ export function normalize(
   markdown: string,
   boilerplate?: BoilerplateRules,
   version: RulesVersion = CURRENT_RULES,
+  opts: NormalizeOptions = {},
 ): Normalized {
-  return finishNormalize(prepareText(markdown), boilerplate, version);
+  return finishNormalize(prepareText(markdown), boilerplate, version, opts);
 }

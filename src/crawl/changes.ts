@@ -1,7 +1,7 @@
 import { createDeliveriesForChange } from '../alerts/outbox.js';
 import type { DbOrTx } from '../db/client.js';
 import { changes, type Change, type Snapshot } from '../db/schema.js';
-import { recordComparison } from '../diff/churn.js';
+import { recordComparison, splitSuppressed, type ChurnGuard } from '../diff/churn.js';
 import { diffNormalized, summarize, type BlockChange } from '../diff/detect.js';
 import { normalize, type Normalized } from '../diff/normalize.js';
 
@@ -22,6 +22,12 @@ export type DetectOptions = {
     previousMarkdown: string,
     currentMarkdown: string,
   ) => Promise<{ previous: Normalized; current: Normalized }>;
+  /**
+   * What churn suppression may never hide (rules v3): changed dates and added
+   * or removed items. Defaults to the current rules with countdowns masked;
+   * `null` suppresses everything in a noisy position (rules v1/v2).
+   */
+  churnGuard?: ChurnGuard;
 };
 
 const defaultPair = async (previousMarkdown: string, currentMarkdown: string) => ({
@@ -35,7 +41,8 @@ const defaultPair = async (previousMarkdown: string, currentMarkdown: string) =>
  *
  * 1. Same normalized hash: no change (fast path, no diffing).
  * 2. Otherwise diff the blocks.
- * 3. Update the watch's churn history; drop changes in noisy blocks.
+ * 3. Update the watch's churn history; drop changes in noisy blocks, except
+ *    the ones the churn guard protects (dates, added or removed items).
  * 4. Store a row only if meaningful changes remain, plus one pending
  *    delivery per matching destination (the alert outbox).
  */
@@ -62,8 +69,8 @@ export async function detectAndStoreChange(
     current.watchId,
     diff.blocks.map((b) => b.key),
   );
-  const meaningful = diff.blocks.filter((b) => !noisy.has(b.key));
-  const suppressed = diff.blocks.filter((b) => noisy.has(b.key));
+  const guard = opts.churnGuard === undefined ? { countdownsMasked: true } : opts.churnGuard;
+  const { meaningful, suppressed } = splitSuppressed(diff.blocks, noisy, guard);
   if (meaningful.length === 0) return null;
 
   const stored: StoredDiff = { blocks: meaningful, suppressed };

@@ -1,6 +1,6 @@
 /**
  * One-off: recompute `snapshots.content_hash` from normalized content, using
- * each watch's ignore patterns. Run after changing normalization rules or
+ * each watch's ignore patterns and countdown setting. Run after changing normalization rules or
  * config/boilerplate.json: `pnpm rehash-snapshots`.
  * No API calls; reads and writes the local database only.
  */
@@ -31,6 +31,7 @@ try {
         markdown: snapshots.contentMarkdown,
         hash: snapshots.contentHash,
         patterns: watches.ignorePatterns,
+        maskCountdowns: watches.maskCountdowns,
       })
       .from(snapshots)
       .innerJoin(watches, eq(watches.id, snapshots.watchId))
@@ -43,6 +44,8 @@ try {
         row.markdown,
         row.patterns,
         runner,
+        undefined,
+        { countdowns: row.maskCountdowns },
       );
       if (ignoreSkipped) skipped++;
       const hash = contentHash(normalized.text);

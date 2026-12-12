@@ -147,8 +147,9 @@ describe('rules versions', () => {
     '[**P**](https://s.example/@p)•[2d](https://s.example/@p/1)',
   ].join('\n');
 
-  it('uses v2 by default', () => {
-    expect(CURRENT_RULES).toBe('v2');
+  it('runs every v2 step in the current rules (v3 builds on v2)', () => {
+    expect(CURRENT_RULES).toBe('v3');
+    // This page has no countdowns, participants or listing counts.
     expect(normalize(page).text).toBe(normalize(page, undefined, 'v2').text);
   });
 

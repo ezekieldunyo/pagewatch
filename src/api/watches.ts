@@ -28,6 +28,7 @@ const CreateWatchBody = z.object({
   label: Label.optional(),
   intervalMinutes: IntervalMinutes.optional(),
   ignorePatterns: z.array(IgnorePattern).max(MAX_PATTERNS).optional(),
+  maskCountdowns: z.boolean().optional(),
 });
 
 const UpdateWatchBody = z
@@ -36,6 +37,7 @@ const UpdateWatchBody = z
     intervalMinutes: IntervalMinutes.optional(),
     active: z.boolean().optional(),
     ignorePatterns: z.array(IgnorePattern).max(MAX_PATTERNS).optional(),
+    maskCountdowns: z.boolean().optional(),
   })
   .strict()
   .refine((b) => Object.keys(b).length > 0, { message: 'nothing to update' });
@@ -75,6 +77,7 @@ function toDto(w: WatchRow): WatchDto {
     lastStatus: w.lastStatus,
     lastError: w.lastError,
     ignorePatterns: w.ignorePatterns,
+    maskCountdowns: w.maskCountdowns,
     latestSnapshotAt: w.latestSnapshotAt?.toISOString() ?? null,
     changesLast7Days: w.changesLast7Days,
     isDemo: w.isDemo,
@@ -105,6 +108,7 @@ export function registerWatchRoutes(app: FastifyInstance, deps: WatchRouteDeps):
         lastStatus: watches.lastStatus,
         lastError: watches.lastError,
         ignorePatterns: watches.ignorePatterns,
+        maskCountdowns: watches.maskCountdowns,
         isDemo: watches.isDemo,
         latestSnapshotAt,
         changesLast7Days,
@@ -132,6 +136,7 @@ export function registerWatchRoutes(app: FastifyInstance, deps: WatchRouteDeps):
         label: body.label,
         intervalMinutes: body.intervalMinutes,
         ignorePatterns: body.ignorePatterns,
+        maskCountdowns: body.maskCountdowns,
       })
       .returning();
     return reply

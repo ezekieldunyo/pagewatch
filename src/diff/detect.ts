@@ -45,6 +45,11 @@ function keyBlocks(blocks: Block[]): string[] {
   });
 }
 
+/** The block kind encoded in a position key (sections can contain `|`). */
+export function blockKindOfKey(key: string): Block['kind'] {
+  return key.split('|').at(-2) as Block['kind'];
+}
+
 /** Runs of letters or digits: "$29/month" -> ["29", "month"]. */
 function words(text: string): string[] {
   return text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];

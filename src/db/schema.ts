@@ -33,6 +33,11 @@ export const watches = pgTable('watches', {
     .notNull()
     .default(sql`'{}'::text[]`),
   /**
+   * Ignore countdowns like "12 days left" that change by themselves (rules v3).
+   * Off: every tick is a change, and churn suppression won't hide it.
+   */
+  maskCountdowns: boolean('mask_countdowns').notNull().default(true),
+  /**
    * Created by `pnpm seed:demo`. Never crawled: the scheduler skips it,
    * crawlWatch refuses it, and the API won't activate or check it.
    */

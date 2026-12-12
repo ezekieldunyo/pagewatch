@@ -8,6 +8,8 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { DbOrTx } from '../db/client.js';
 import { watchNoise } from '../db/schema.js';
+import { blockKindOfKey, type BlockChange } from './detect.js';
+import { protectedTokens } from './normalize.js';
 
 export const CHURN_WINDOW = 5;
 export const CHURN_THRESHOLD = 4;
@@ -66,4 +68,51 @@ export async function recordComparison(
       });
   }
   return new Set(keep.filter(([, h]) => isNoisy(h)).map(([k]) => k));
+}
+
+/**
+ * Rules v3: what churn suppression may never hide. `null` means no guard
+ * (rules v1/v2, so the benchmark replays them exactly as they ran).
+ */
+export type ChurnGuard = {
+  /** The watch masks countdowns; when it doesn't, a countdown tick must alert. */
+  countdownsMasked: boolean;
+} | null;
+
+/** Block kinds that are items of a list: adding or swapping one is never noise. */
+const ITEM_KINDS = new Set(['list-item', 'table-row']);
+
+const sameTokens = (a: string, b: string, countdowns: boolean) =>
+  protectedTokens(a, { countdowns }).join('\n') === protectedTokens(b, { countdowns }).join('\n');
+
+/**
+ * Split a comparison's changes into the ones to alert on and the ones in
+ * noisy positions. With a guard, a noisy position only hides:
+ *   - a modified block whose dates (and kept countdowns) are unchanged, and
+ *   - a paragraph or heading replaced in place (removed and added at the same
+ *     position), like a rotating "deal of the day", with the same dates.
+ * Added or removed list items and table rows, pure additions and removals,
+ * and any change to a date always alert.
+ */
+export function splitSuppressed(
+  blocks: BlockChange[],
+  noisy: Set<string>,
+  guard: ChurnGuard,
+): { meaningful: BlockChange[]; suppressed: BlockChange[] } {
+  const hide = (c: BlockChange): boolean => {
+    if (!noisy.has(c.key)) return false;
+    if (!guard) return true;
+    const countdowns = guard.countdownsMasked;
+    if (c.kind === 'modified') return sameTokens(c.before, c.after, countdowns);
+    if (ITEM_KINDS.has(blockKindOfKey(c.key))) return false;
+    const other = blocks.find(
+      (o) => o.key === c.key && o.kind === (c.kind === 'added' ? 'removed' : 'added'),
+    );
+    if (!other || other.kind === 'modified') return false;
+    return sameTokens(c.text, other.text, countdowns);
+  };
+  const meaningful: BlockChange[] = [];
+  const suppressed: BlockChange[] = [];
+  for (const c of blocks) (hide(c) ? suppressed : meaningful).push(c);
+  return { meaningful, suppressed };
 }

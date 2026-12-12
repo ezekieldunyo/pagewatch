@@ -43,6 +43,13 @@
       "when": 1796441043497,
       "tag": "0005_foamy_cammi",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797048266926,
+      "tag": "0006_watch_mask_countdowns",
+      "breakpoints": true
     }
   ]
 }

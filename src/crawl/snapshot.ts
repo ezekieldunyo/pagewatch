@@ -116,7 +116,8 @@ export async function storeFetchResult(
 ): Promise<CrawlOutcome> {
   const watchId = watch.id;
   const patterns = watch.ignorePatterns;
-  const current = await normalizeForWatch(result.markdown, patterns, runner, rules);
+  const opts = { countdowns: watch.maskCountdowns };
+  const current = await normalizeForWatch(result.markdown, patterns, runner, rules, opts);
   let ignoreSkipped = current.ignoreSkipped;
 
   return db.transaction(async (tx) => {
@@ -138,8 +139,10 @@ export async function storeFetchResult(
       })
       .returning();
     const change = await detectAndStoreChange(tx, previous ?? null, snapshot!, {
+      // v1/v2 replay exactly as benchmarked; v3 never hides dates or added items.
+      churnGuard: rules === 'v3' ? { countdownsMasked: watch.maskCountdowns } : null,
       normalizePair: async (prevMd, curMd) => {
-        const pair = await normalizePairForWatch(prevMd, curMd, patterns, runner, rules);
+        const pair = await normalizePairForWatch(prevMd, curMd, patterns, runner, rules, opts);
         ignoreSkipped ||= pair.ignoreSkipped;
         return pair;
       },

@@ -139,10 +139,10 @@ describe('corpusScore', () => {
     expect(
       corpusScore(
         [
-          { name: 'a', expected: true, detected: { v1: true, v2: true } },
-          { name: 'b', expected: false, detected: { v1: true, v2: false } },
-          { name: 'c', expected: true, detected: { v1: false, v2: true } },
-          { name: 'd', expected: false, detected: { v1: false, v2: false } },
+          { name: 'a', expected: true, detected: { v1: true, v2: true, v3: true } },
+          { name: 'b', expected: false, detected: { v1: true, v2: false, v3: false } },
+          { name: 'c', expected: true, detected: { v1: false, v2: true, v3: true } },
+          { name: 'd', expected: false, detected: { v1: false, v2: false, v3: false } },
         ],
         'v1',
       ),
@@ -151,7 +151,10 @@ describe('corpusScore', () => {
 
   it('scores each rules version separately', () => {
     expect(
-      corpusScore([{ name: 'b', expected: false, detected: { v1: true, v2: false } }], 'v2'),
+      corpusScore(
+        [{ name: 'b', expected: false, detected: { v1: true, v2: false, v3: false } }],
+        'v2',
+      ),
     ).toMatchObject({ fp: 0, tn: 1 });
   });
 });
@@ -178,7 +181,7 @@ describe('renderSections', () => {
     day6,
     heldout2: null,
     sites,
-    corpus: [{ name: 'a', expected: true, detected: { v1: true, v2: true } }],
+    corpus: [{ name: 'a', expected: true, detected: { v1: true, v2: true, v3: true } }],
   };
 
   it('puts the v1 held-out score in the TL;DR and v2 on held-out set 1 as a dev-set result', () => {

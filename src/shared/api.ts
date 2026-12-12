@@ -43,6 +43,8 @@ export const WatchSchema = z.object({
   lastStatus: z.enum(['ok', 'error']).nullable(),
   lastError: z.string().nullable(),
   ignorePatterns: z.array(z.string()),
+  /** Ignore countdowns like "12 days left" (rules v3). */
+  maskCountdowns: z.boolean(),
   latestSnapshotAt: isoDate.nullable(),
   /** Meaningful changes detected in the last 7 days. */
   changesLast7Days: z.number().int(),

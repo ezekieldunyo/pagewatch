@@ -327,6 +327,7 @@ export function renderSections(input: AnalysisInput): Record<string, string> {
   const credits = creditStats(day6.records);
   const corpusV1 = corpusScore(input.corpus, 'v1');
   const corpusV2 = corpusScore(input.corpus, 'v2');
+  const corpusV3 = corpusScore(input.corpus, 'v3');
 
   const sections: Record<string, string> = {};
 
@@ -574,7 +575,7 @@ export function renderSections(input: AnalysisInput): Record<string, string> {
   sections.corpus = table(
     ['Rules', 'Cases', 'Real changes', 'Noise', 'Precision', 'Recall'],
     ['l', 'r', 'r', 'r', 'r', 'r'],
-    [corpusRow('v1', corpusV1), corpusRow('v2', corpusV2)],
+    [corpusRow('v1', corpusV1), corpusRow('v2', corpusV2), corpusRow('v3', corpusV3)],
   );
 
   return sections;

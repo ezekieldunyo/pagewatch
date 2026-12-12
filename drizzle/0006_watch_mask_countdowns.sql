@@ -1,0 +1,1 @@
+ALTER TABLE "watches" ADD COLUMN "mask_countdowns" boolean DEFAULT true NOT NULL;

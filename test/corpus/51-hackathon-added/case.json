@@ -1,0 +1,5 @@
+{
+  "changed": true,
+  "diffIncludes": ["New Jam"],
+  "note": "An added item is a real change; the listing count going up is not"
+}
