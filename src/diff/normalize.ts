@@ -204,7 +204,9 @@ const COUNT_NOUN =
   'subscribers?|members?|watchers?|forks?|votes?|upvotes?|points?|visits?|visitors?|' +
   'readers?|answers?|versions?|dependents?)';
 /** 7, 1,204, 3.4K. Not after a currency sign or a version-ish "v". */
-const COUNT_NUM = '(?<![\\w$€£¥.,])\\d[\\d,.]*(?:[kKmMbB](?![\\w]))?';
+const COUNT_GUARD = '(?<![\\w$€£¥.,])';
+const COUNT_DIGITS = '\\d[\\d,.]*(?:[kKmMbB](?![\\w]))?';
+const COUNT_NUM = COUNT_GUARD + COUNT_DIGITS;
 
 /**
  * The same nouns when the number comes after them. "Version" is left out:
@@ -361,8 +363,20 @@ const PARTICIPANT_NOUN = '(?:participants?|attendees?|registrants?|entrants?)';
 /** "up to 4 participants" and "max 4 participants" are rules, not counts. */
 const NOT_A_LIMIT = '(?<!\\b(?:to|max|maximum|min|minimum|least|most|of)\\.?:?\\s)';
 
+/**
+ * Markdown emphasis around the number ("**9948** participants"). The limit
+ * check runs before the opening markers, so "up to **4**" stays a limit.
+ */
+const MD_MARKERS = '([*_]{0,3})';
+
 const PARTICIPANT_COUNTS: [RegExp, string][] = [
-  [new RegExp(`${NOT_A_LIMIT}${COUNT_NUM}(?=\\s+${PARTICIPANT_NOUN}\\b)`, 'gi'), '{count}'],
+  [
+    new RegExp(
+      `${NOT_A_LIMIT}${COUNT_GUARD}(?<![*_])${MD_MARKERS}${COUNT_DIGITS}${MD_MARKERS}(?=\\s+${PARTICIPANT_NOUN}\\b)`,
+      'gi',
+    ),
+    '$1{count}$2',
+  ],
   [new RegExp(`\\b(${PARTICIPANT_NOUN})(\\s*[:=]\\s*)${COUNT_NUM}(?![\\w])`, 'gi'), '$1$2{count}'],
 ];
 

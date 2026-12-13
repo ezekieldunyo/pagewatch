@@ -61,12 +61,22 @@ describe('maskParticipantCounts', () => {
     expect(maskParticipantCounts(input)).toBe(expected);
   });
 
-  it.each(['Teams of up to 4 participants', 'Max 4 participants per team', '$5,000 in prizes'])(
-    'leaves alone: %s',
-    (input) => {
-      expect(maskParticipantCounts(input)).toBe(input);
-    },
-  );
+  it.each([
+    ['**9948** participants', '**{count}** participants'],
+    ['**5561** participants', '**{count}** participants'],
+    ['_88_ attendees', '_{count}_ attendees'],
+  ])('allows markdown markers around the number: %s', (input, expected) => {
+    expect(maskParticipantCounts(input)).toBe(expected);
+  });
+
+  it.each([
+    'Teams of up to 4 participants',
+    'Max 4 participants per team',
+    'Teams of up to **4** participants',
+    '$5,000 in prizes',
+  ])('leaves alone: %s', (input) => {
+    expect(maskParticipantCounts(input)).toBe(input);
+  });
 });
 
 describe('maskListingCounts', () => {
@@ -114,6 +124,16 @@ const card = (o: { dates?: string; left?: string; people?: string; shown?: strin
 
 const changed = (a: string, b: string, opts?: { countdowns?: boolean }) =>
   diffNormalized(normalize(a, undefined, 'v3', opts), normalize(b, undefined, 'v3', opts)).changed;
+
+describe('participant counts in markdown bold (Devpost)', () => {
+  it('does not alert when only a bold participant count changes', () => {
+    expect(changed('**9948** participants', '**5561** participants')).toBe(false);
+  });
+
+  it('still alerts when a team-size limit changes', () => {
+    expect(changed('up to 4 participants', 'up to 5 participants')).toBe(true);
+  });
+});
 
 describe('normalize with rules v3', () => {
   it('is the current rules version', () => {
