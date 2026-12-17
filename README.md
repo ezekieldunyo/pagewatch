@@ -4,7 +4,7 @@
 
 **A self-hosted site-change monitor built on [Context.dev](https://context.dev): it alerts you when a page changes in a way that matters, and stays quiet about the rest.**
 
-> **[Demo GIF goes here: `docs/img/demo.gif`, the change view with the noise toggle. Record it with [docs/demo-script.md](docs/demo-script.md).]**
+![Pagewatch demo: a gist edit shows up as a change in the dashboard and arrives as a signed webhook](docs/img/demo.gif)
 
 ## Why
 
@@ -56,6 +56,18 @@ crawled.
 4. Add a watch in the dashboard. The worker checks every minute for due
    watches and stays within the free plan by default (10 requests a minute,
    2 at once, at most 30 credits a day; see [Configuration](#configuration)).
+
+**Try it on a page you control.** Make a public gist, click **Raw**, and
+remove the revision ID from the URL so it always points at the latest
+version:
+
+```text
+https://gist.githubusercontent.com/<user>/<gist-id>/raw/<file>
+```
+
+Watch that URL in real mode, then edit the gist. On the next check Pagewatch
+records the change and sends your alert. GitHub caches raw files, so an edit
+can take a few minutes to show up.
 
 More: development mode, the API, ignore patterns, alerts and every script
 are in [docs/usage.md](docs/usage.md).
